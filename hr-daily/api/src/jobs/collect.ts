@@ -13,6 +13,7 @@ import type { Log } from "./run.js";
 
 const POLITE_DELAY_MS = 2000;
 const MAX_NEW_PER_SOURCE = 10;
+const MAX_FEED_ITEMS = 60;   // 피드가 수백 건을 주는 소스(Josh Bersin 836건)는 최신 60건만 본다
 const RAW_TEXT_LIMIT = 45_000;
 // Vercel 함수 한도(300초) 안에서 반드시 끝나도록 전체 시간 예산을 둔다. 넘기면 남은 소스는 다음 실행으로 미룬다.
 const BUDGET_MS = Number(process.env.COLLECT_BUDGET_MS) || 220_000;
@@ -176,6 +177,7 @@ async function collectSource(src: SourceRow, log: Log): Promise<CollectResult["s
     await sleep(POLITE_DELAY_MS);
   }
   if (!items.length) { stat.error = "피드에서 아무것도 얻지 못했다"; log(`  ✗ ${stat.error}`); return stat; }
+  if (items.length > MAX_FEED_ITEMS) { log(`  최신 ${MAX_FEED_ITEMS}건만 본다 (전체 ${items.length}건)`); items = items.slice(0, MAX_FEED_ITEMS); }
   stat.feed_items = items.length;
 
   // 2) 키워드 필터 + URL 정리
@@ -209,15 +211,18 @@ async function collectSource(src: SourceRow, log: Log): Promise<CollectResult["s
   }
 
   // 4) 이미 inbox / articles 에 있는 URL 제외
+  //    URL 이 많으면 .in() 쿼리 문자열이 너무 길어져 조용히 실패한다(그러면 전부 "신규"로 보고 페이지를 다시 긁는다) → 40개씩 나눠 묻고, 실패는 소스 실패로 처리
   const urls = indexRows.map((r) => r.url);
-  const [inInbox, inArticles] = await Promise.all([
-    db().from("inbox").select("url").in("url", urls),
-    db().from("articles").select("url").in("url", urls),
-  ]);
-  const known = new Set<string>([
-    ...((inInbox.data ?? []) as { url: string }[]).map((r) => r.url),
-    ...((inArticles.data ?? []) as { url: string }[]).map((r) => r.url),
-  ]);
+  const known = new Set<string>();
+  for (let i = 0; i < urls.length; i += 40) {
+    const part = urls.slice(i, i + 40);
+    const [inInbox, inArticles] = await Promise.all([
+      db().from("inbox").select("url").in("url", part),
+      db().from("articles").select("url").in("url", part),
+    ]);
+    if (inInbox.error || inArticles.error) throw new Error(`기존 글 조회 실패: ${(inInbox.error ?? inArticles.error)?.message}`);
+    for (const r of [...((inInbox.data ?? []) as { url: string }[]), ...((inArticles.data ?? []) as { url: string }[])]) known.add(r.url);
+  }
   const fresh = filtered.filter((i) => !known.has(i.url));
   log(`  신규 후보 ${fresh.length}건 (최대 ${MAX_NEW_PER_SOURCE}건 수집)`);
 
@@ -255,8 +260,9 @@ async function collectSource(src: SourceRow, log: Log): Promise<CollectResult["s
 }
 
 export async function collectJob(log: Log): Promise<CollectResult> {
+  // 가중치가 높은 소스(논문·OpenAlex)부터. 시간 예산이 모자라도 중요한 소스는 먼저 끝난다
   const sources = unwrap(
-    await db().from("sources").select("*").eq("enabled", true).order("id"),
+    await db().from("sources").select("*").eq("enabled", true).order("weight", { ascending: false }).order("id"),
     "sources.select",
   ) as SourceRow[];
   deadline.at = Date.now() + BUDGET_MS;

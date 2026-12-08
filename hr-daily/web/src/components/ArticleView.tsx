@@ -1,5 +1,6 @@
 "use client";
-// 상세 = 저널 읽기 화면. 왼쪽 읽기 칼럼(요약·핵심 수치·본문) + 오른쪽 사이드바(목차·단어·원문).
+// 상세 = 읽기 화면. 왼쪽 읽기 칼럼(요약 → 핵심 포인트 → 고정 섹션) + 오른쪽 사이드바(목차·단어).
+// 섹션은 모두 같은 모양(제목 · 한두 문장 · 불릿)으로 보여 주고, 마지막 "HR 시사점"만 강조 상자로 둔다.
 import Link from "next/link";
 import { AREAS } from "@/lib/areas";
 import { useMemo, useRef } from "react";
@@ -8,20 +9,24 @@ import type { Article } from "@/lib/types";
 import { stripTags } from "@/lib/format";
 import { longDateEn, longDateKo } from "@/lib/journal";
 import { LangToggle, useLang } from "./useLang";
-import { ReadBar, useReadAloud } from "./useReadAloud";
+import { sayWord } from "@/lib/tts";
 import { WordPopup, useWordPopup } from "./WordPopup";
 
 function esc(s: string) {
   return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
-/** 상세 섹션 HTML. 1세대와 같은 구조(h3 + .l-ko/.l-en) 라서 읽어주기·단어 툴팁 이식이 그대로 맞는다. h3 에 목차용 id 를 단다. */
+const isTakeaway = (h: { ko: string; en: string }) => /시사점/.test(h.ko) || /takeaway/i.test(h.en);
+
+/** 상세 섹션 HTML. 섹션마다 <section class="sec"> 로 감싸고(마지막 HR 시사점은 .take), h3 에 목차용 id 를 단다. 단어 툴팁은 본문의 .vw span 을 쓴다. */
 function detailHtml(article: Article): string {
   return article.detail
     .map(
       (s, i) =>
-        `<h3 id="sec-${i}"><span class="num">${String(i + 1).padStart(2, "0")}</span><span class="l-ko">${esc(s.h.ko)}</span><span class="l-en">${esc(s.h.en)}</span></h3>` +
-        `<div class="l-ko">${s.body.ko}</div><div class="l-en">${s.body.en}</div>`,
+        `<section class="sec${isTakeaway(s.h) ? " take" : ""}">` +
+        `<h3 id="sec-${i}"><span class="l-ko">${esc(s.h.ko)}</span><span class="l-en">${esc(s.h.en)}</span></h3>` +
+        `<div class="l-ko">${s.body.ko}</div><div class="l-en">${s.body.en}</div>` +
+        `</section>`,
     )
     .join("");
 }
@@ -31,7 +36,6 @@ export function ArticleView({ article }: { article: Article }) {
   const [lang, setLang] = useLang();
   const detailRef = useRef<HTMLDivElement>(null);
   const html = useMemo(() => detailHtml(article), [article]);
-  const tts = useReadAloud(detailRef, lang, article.id);
   const pop = useWordPopup(detailRef, article.vocab);
   const vocabHref = (w?: string) =>
     `/vocab?article=${encodeURIComponent(article.id)}${w ? `&w=${encodeURIComponent(w)}` : ""}`;
@@ -102,31 +106,26 @@ export function ArticleView({ article }: { article: Article }) {
           <p className="jr-lead l-en">{stripTags(article.summary.en)}</p>
 
           {article.findings.length ? (
-            <ul className="jr-stats" aria-label="핵심 수치" data-n={Math.min(article.findings.length, 4)}>
-              {article.findings.slice(0, 4).map((f, i) => (
-                <li key={i}>
-                  <span className={`k l-ko${f.k.ko.length > 6 ? " long" : ""}`}>{f.k.ko}</span>
-                  <span className={`k l-en${f.k.en.length > 8 ? " long" : ""}`}>{f.k.en}</span>
-                  <span className="v l-ko">{stripTags(f.ko)}</span>
-                  <span className="v l-en">{stripTags(f.en)}</span>
-                </li>
-              ))}
-            </ul>
+            <section className="jr-points" aria-label="핵심 포인트">
+              <span className="eyebrow">{lang === "ko" ? "핵심 포인트" : "Key points"}</span>
+              <ol>
+                {article.findings.slice(0, 4).map((f, i) => (
+                  <li key={i}>
+                    <b className="k l-ko">{f.k.ko}</b>
+                    <b className="k l-en">{f.k.en}</b>
+                    <span className="v l-ko">{stripTags(f.ko)}</span>
+                    <span className="v l-en">{stripTags(f.en)}</span>
+                  </li>
+                ))}
+              </ol>
+            </section>
           ) : null}
 
           {article.detail.length ? (
             <section className="jr-body" aria-label="상세">
               <div className="jr-sumhead">
-                <span className="eyebrow">{lang === "ko" ? "상세" : "In depth"}</span>
+                <span className="eyebrow">{lang === "ko" ? "자세히 읽기" : "In depth"}</span>
               </div>
-              <ReadBar
-                lang={lang}
-                ui={tts.ui}
-                onToggle={tts.toggle}
-                onStop={tts.stop}
-                onRate={tts.setRate}
-                onVoice={tts.setVoice}
-              />
               <div ref={detailRef} className="jr-detail" dangerouslySetInnerHTML={{ __html: html }} />
             </section>
           ) : null}
@@ -148,7 +147,6 @@ export function ArticleView({ article }: { article: Article }) {
                 {article.detail.map((s, i) => (
                   <li key={i}>
                     <a href={`#sec-${i}`}>
-                      <span className="num">{String(i + 1).padStart(2, "0")}</span>
                       <span className="l-ko">{s.h.ko}</span>
                       <span className="l-en">{s.h.en}</span>
                     </a>
@@ -180,7 +178,7 @@ export function ArticleView({ article }: { article: Article }) {
             <span className="eyebrow">읽는 방법</span>
             <ul className="jr-tips">
               <li>
-                <b>읽어주기</b> 문장 단위로 들려주고, 문장을 누르면 거기서부터 읽습니다.
+                <b>한글 ⇄ ENG</b> 같은 내용을 두 언어로 바꿔 읽습니다.
               </li>
               <li>
                 <b>점선 단어</b> 누르면 뜻·발음, 바로 단어장으로.
@@ -194,7 +192,7 @@ export function ArticleView({ article }: { article: Article }) {
         <WordPopup
           item={pop.popup.item}
           anchor={pop.popup.anchor}
-          onSay={() => tts.sayWord(pop.popup!.item.w, stripTags(pop.popup!.item.ex))}
+          onSay={() => sayWord(pop.popup!.item.w, stripTags(pop.popup!.item.ex))}
           onGo={() => {
             const w = pop.popup!.item.w;
             pop.close();

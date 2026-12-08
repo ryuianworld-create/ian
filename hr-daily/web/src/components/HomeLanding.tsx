@@ -138,7 +138,7 @@ export function HomeLanding({ feed, stats }: Props) {
               </h1>
 
               <p className="m-0 text-base sm:text-lg text-slate-600 font-medium leading-relaxed max-w-2xl">
-                학술지 3종과 매체 3곳에서 꼭 읽어야 할 글을 골라 <strong className="text-ink">한글·영문 요약</strong>, 핵심 수치,
+                상위 HR 학술지 {SOURCES.filter((s) => s.kind === "paper").length}종의 인용 많은 논문과 실무 매체의 글을 골라 <strong className="text-ink">한글·영문 요약</strong>, 핵심 포인트,
                 본문 속 <strong className="text-ink">HR 단어장</strong>으로 정리합니다. 비로그인으로 최신 {feed.free_limit}편을 읽을
                 수 있고, 가입 승인 후에는 지난 호 전체와 매일 아침 메일이 열립니다.
               </p>
@@ -297,7 +297,7 @@ export function HomeLanding({ feed, stats }: Props) {
                             ) : null}
                             {findings.length ? (
                               <div className="bg-amber-50 p-2.5 rounded-xl text-[11px] text-amber-950 border border-amber-200/60 space-y-1.5">
-                                <p className="m-0 font-black">📌 핵심 수치</p>
+                                <p className="m-0 font-black">📌 핵심 포인트</p>
                                 {findings.map((f, i) => (
                                   <p key={i} className="m-0 leading-snug">
                                     <b className="l-ko">{f.k.ko}</b>
@@ -488,8 +488,8 @@ export function HomeLanding({ feed, stats }: Props) {
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
             {[
-              { i: Icon.globe, t: "학술지 3종 · 매체 3곳 엄선", d: "Wiley HR 저널 3종과 AIHR·Josh Bersin·McKinsey 를 매일 수집하고, 화·금은 논문을 먼저 고릅니다." },
-              { i: Icon.bolt, t: "한글 ⇄ 영문 3분 요약", d: "같은 내용을 두 언어로 읽고, 핵심 수치 카드와 섹션별 상세로 바로 내려갑니다. 읽어주기도 됩니다." },
+              { i: Icon.globe, t: "상위 학술지의 인용 많은 논문", d: "HR·조직 분야 상위 학술지의 최근 2년 논문을 인용 순으로 고릅니다. 평일은 논문, 주말은 실무 아티클입니다." },
+              { i: Icon.bolt, t: "한글 ⇄ 영문 3분 요약", d: "같은 내용을 두 언어로 읽습니다. 핵심 포인트 3가지를 먼저 보고, 늘 같은 순서의 섹션으로 자세히 읽습니다." },
               { i: Icon.book, t: "본문 단어 그대로 단어장", d: "글에서 실제로 쓰인 HR 용어 8~12개를 뜻·정의·예문과 함께 외우고, 진도는 기기 간에 이어집니다." },
               { i: Icon.mail, t: "매일 아침 7시 메일", d: "승인 회원에게 그날의 요약과 단어를 보냅니다. 수신 여부는 내 정보에서 언제든 바꿀 수 있습니다." },
             ].map((v) => (
@@ -518,8 +518,8 @@ export function HomeLanding({ feed, stats }: Props) {
               <ol className="list-none m-0 p-0 space-y-4 pt-2">
                 {[
                   ["05:30", "수집", "학술지·매체 피드에서 새 글을 모읍니다."],
-                  ["06:00", "요약", "한 편을 골라 한글·영문 요약, 핵심 수치, 단어장을 만듭니다."],
-                  ["07:00", "배달", "승인 회원에게 메일로 보냅니다. 앱에서는 읽어주기와 단어 복습을 이어갑니다."],
+                  ["06:00", "요약", "한 편을 골라 한글·영문 요약, 핵심 포인트, 단어장을 만듭니다."],
+                  ["07:00", "배달", "승인 회원에게 메일로 보냅니다. 앱에서는 영문 요약과 단어 복습을 이어갑니다."],
                 ].map(([t, b, d]) => (
                   <li key={t} className="flex gap-4 items-start">
                     <span className="w-16 flex-shrink-0 font-black text-brand text-lg tabular-nums">{t}</span>

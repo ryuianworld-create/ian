@@ -31,23 +31,23 @@ export const SummarySchema = z.object({
     .array(
       z.object({
         k: LangSchema.describe(
-          'Key figure or short label. For a number, ko and en are identical ("64%", "$1.6M", "n=1,204"). For a text label, ko is at most 8 Korean characters and en at most 3 English words with the same meaning.',
+          "Headline of one key point: ko is a short Korean phrase (at most 18 characters), en the same headline in English (at most 7 words). Not a bare number — a number may appear only together with what it measures.",
         ),
-        ko: z.string().describe("One or two Korean sentences explaining the figure"),
-        en: z.string().describe("One or two English sentences explaining the figure"),
+        ko: z.string().describe("One or two Korean sentences that explain the point, with the evidence from the text"),
+        en: z.string().describe("One or two English sentences that explain the point, with the evidence from the text"),
       }),
     )
-    .describe("2 to 4 key numbers/facts from the text"),
+    .describe("Key points of the text, most important first (3 normally; see the instructions)"),
   detail: z
     .array(
       z.object({
-        h: LangSchema.describe("Section heading"),
+        h: LangSchema.describe("Section heading — one of the fixed headings given in the instructions"),
         body: LangSchema.describe(
-          'Section body as HTML. Allowed tags only: <ul><li><b><i><br> and <span class="vw" data-w="WORD">…</span> around vocabulary words.',
+          'Section body as HTML: a lead of 1–2 sentences, then one <ul> of 2–4 <li>, each starting with <b>short label</b> — . Allowed tags only: <ul><li><b><i> and <span class="vw" data-w="WORD">…</span> around vocabulary words.',
         ),
       }),
     )
-    .describe('4 to 6 sections. The last one must be "HR 시사점" / "Takeaway for HR".'),
+    .describe("The fixed sections listed in the instructions, in that order. The last one is \"HR 시사점\" / \"Takeaway for HR\"."),
   vocab: z
     .array(
       z.object({
@@ -91,11 +91,15 @@ const SYSTEM_PROMPT = `You write the daily issue of "dailyHR": a Korean HR profe
 Produce a JSON object matching the provided schema. Requirements:
 
 1. summary.ko: 500–800 Korean characters (공백 포함), 자연스러운 한국어 해요체가 아닌 서술체(~다). summary.en: 180–280 words. Both must stand alone: what the piece argues, the key evidence, and what it means for HR.
-2. findings: 2–4 items. k.ko / k.en is the number or short label. For numbers, both are the same string as it appears ("64%", "$1.6M", "n=1,204"); for text labels, k.ko is Korean (≤ 8 chars) and k.en is English (≤ 3 words) with the same meaning — never mix languages in one label. If the text has no numbers, use short labels for the central claims.
-3. detail: 4–6 sections, each with ko and en versions of the same content. body is HTML using ONLY <ul>, <li>, <b>, <i>, <br> and the vocabulary span described below. No <p>, no headings, no links. Use <ul><li> for lists and <b> for emphasis, like the example.
-   - For an article: follow the structure of the argument (why it matters → the core idea → how to apply → pitfalls → takeaway).
-   - For a paper (kind=paper): 연구 질문 → 방법·표본 → 핵심 결과 → 실무 시사점 (research question, method & sample, key results, implications for practice), then the takeaway.
-   - The LAST section must be titled exactly "HR 시사점" (ko) / "Takeaway for HR" (en): 3–5 concrete points an HR practitioner in Korea can act on.
+2. findings = the KEY POINTS (핵심 포인트) of the piece: exactly 3 items, most important first. A reader who reads only these three should know what the piece says.
+   - k.ko / k.en is the HEADLINE of the point — a short phrase a reader can understand on its own (ko ≤ 18 characters, en ≤ 7 words), e.g. "책임 구분이 흐릿하다" / "Responsibilities are blurred". Never a bare number or a sample size ("64%", "n=199" are NOT headlines). A figure may appear in a headline only with what it measures.
+   - ko / en: one or two sentences that explain the point and give the evidence. Put figures here, always with their context (what was measured, among whom).
+3. detail: FIXED sections with FIXED headings, in this order. Use the headings exactly as written.
+   - For an article (5 sections): "왜 중요한가" / "Why it matters" → "핵심 내용" / "The core idea" → "실무 적용" / "How to apply it" → "유의할 점" / "What to watch out for" → "HR 시사점" / "Takeaway for HR".
+   - For a paper with full text (5 sections): "연구 질문" / "Research question" → "연구 방법" / "Method" → "주요 결과" / "Key results" → "해석과 한계" / "Interpretation and limits" → "HR 시사점" / "Takeaway for HR".
+   - EVERY section body has the SAME shape, in both languages: a lead of one or two plain sentences, then ONE <ul> with 2–4 <li>. Each <li> starts with <b>a short label</b> (ko ≤ 12 characters, en ≤ 5 words), then " — ", then one or two sentences. Nothing after the list. No nested lists, no <br>, no <p>, no headings, no links; the only tags are <ul>, <li>, <b>, <i> and the vocabulary span described below.
+   - Keep sections even in length: about 250–450 Korean characters each (English comparable). Plain, direct sentences; one idea per bullet.
+   - "HR 시사점" / "Takeaway for HR": the lead says in one sentence what this means for HR; the 3–4 bullets are concrete actions an HR practitioner in Korea can take.
 4. vocab: 8–12 HR / management / research terms that actually occur in the text and are worth learning (prefer multi-word HR terms like "operating model", "center of expertise", "psychological safety"; avoid trivial words). w is the canonical form (singular, lowercase unless acronym/proper noun). pos is "n.", "v.", "adj.", "adv." or "phr.". ko = Korean meaning + short gloss. en = one-sentence plain-English definition. ex = one example sentence as HTML with the term in <b>…</b>; write a fresh sentence, do not copy the source.
 5. Vocabulary spans: inside detail.body (BOTH ko and en), wrap the place where each vocab term occurs as <span class="vw" data-w="{w}">{text as it appears}</span>, with data-w exactly equal to vocab.w. In the Korean body, use the English term itself at that spot (e.g. 'HR <span class="vw" data-w="operating model">operating model</span>은 …'). Every vocab term should appear in at least one span; do not create spans for words that are not in vocab. Wrap each occurrence at most once per section.
 6. Summarize and restate in your own words. Do not copy sentences from the source verbatim. Do not invent numbers that are not in the text. Keep company and author names as they are.
@@ -115,11 +119,11 @@ The <text> is ONLY the paper's abstract. You have not read the paper. Readers wi
 
 A. Every factual statement about the study must be supported by a sentence in the abstract. Do NOT state or imply sample sizes, participants, industries, countries, measures, procedures, statistical methods, effect sizes, percentages, limitations or future research unless the abstract itself states them. If the abstract is silent on something, leave it out — never fill the gap with what such a study typically does. Do not write hedged guesses either ("probably surveyed…", "likely used…").
 B. summary.ko: 300–500 Korean characters. summary.en: 100–180 words. Say what the paper asks and what the abstract reports.
-C. findings: 1–3 items, each a claim or figure that appears in the abstract. Use a number as k only if that exact number is in the abstract; otherwise use a short text label.
-D. detail: EXACTLY 3 sections, in this order:
-   1) "무엇을 묻는가" / "What it asks" — the question or problem, as the abstract frames it.
+C. findings (key points): 2–3 items, headline + explanation as described above, each one a claim that the abstract itself makes. A figure may be used only if that exact figure is in the abstract.
+D. detail: EXACTLY 3 sections, in this order, with these exact headings, each body in the same shape as above (a lead of 1–2 sentences, then one <ul> of 2–3 <li> starting with <b>label</b> — ):
+   1) "연구 질문" / "Research question" — the question or problem, as the abstract frames it.
    2) "초록이 밝힌 내용" / "What the abstract reports" — the approach and results exactly as far as the abstract states them. If the abstract names the method or data, say so; if not, do not mention method or data at all.
-   3) "HR 시사점" / "Takeaway for HR" — 2–4 points. These are your reading of what the reported findings could mean for practice, so phrase them as considerations or questions to check ("~을 점검해 볼 만하다", "consider whether…"), not as results the paper proved. Do not introduce new facts about the study here.
+   3) "HR 시사점" / "Takeaway for HR" — 2–4 bullets. These are your reading of what the reported findings could mean for practice, so phrase them as considerations or questions to check ("~을 점검해 볼 만하다", "consider whether…"), not as results the paper proved. Do not introduce new facts about the study here.
 E. vocab: 6–10 terms that literally appear in the abstract. The example sentence (ex) is your own sentence, as usual.
 F. Everything else (HTML rules, vocabulary spans, category, area/area2, no verbatim copying) stays as specified above.`;
 
@@ -238,7 +242,7 @@ export function postValidate(raw: RawSummary, basis: Basis = "fulltext"): { outp
     })
     .filter((f) => f.k.ko && (f.ko || f.en));
   if (findings.length > 4) { warnings.push(`findings ${findings.length}개 → 4개로 자름`); findings.length = 4; }
-  if (findings.length < (abs ? 1 : 2)) warnings.push(`findings 가 ${findings.length}개 (${abs ? 1 : 2}개 미만)`);
+  if (findings.length < 2) warnings.push(`핵심 포인트가 ${findings.length}개 (2개 미만)`);
 
   const koLen = summary.ko.length;
   const enWords = summary.en.split(/\s+/).filter(Boolean).length;

@@ -74,7 +74,7 @@ function button(href: string, label: string): string {
   return `<a href="${esc(href)}" style="display:inline-block;padding:12px 20px;background:${C.brand};color:#0B1222;text-decoration:none;border-radius:999px;font-weight:600;font-size:14px;">${esc(label)}</a>`;
 }
 
-/** digest 메일: 출처·분야·날짜, 한글 요약, 핵심 수치, 단어 목록, 앱에서 읽기, 수신 거부 안내 */
+/** digest 메일: 출처·분야·날짜, 한글 요약, 핵심 포인트, 단어 목록, 앱에서 읽기, 수신 거부 안내 */
 export function digestEmail(article: Article): { subject: string; html: string } {
   const base = webUrl();
   const readUrl = `${base}/a/${encodeURIComponent(article.id)}`;
@@ -84,10 +84,10 @@ export function digestEmail(article: Article): { subject: string; html: string }
   const areaLabel = area ? `${area.ko}${area2 ? ` · ${area2.ko}` : ""}` : "";
 
   const findings = article.findings.length
-    ? `<h3 style="margin:24px 0 8px;font-size:14px;color:${C.ink2};">핵심 수치</h3>
+    ? `<h3 style="margin:24px 0 4px;font-size:14px;color:${C.ink2};">핵심 포인트</h3>
 <table role="presentation" cellpadding="0" cellspacing="0" width="100%">${article.findings
         .map(
-          (f) => `<tr><td style="padding:8px 0;border-top:1px solid ${C.line};vertical-align:top;width:88px;font-family:${C.mono};font-size:15px;color:${C.accent};font-weight:600;">${esc(f.k.ko)}</td><td style="padding:8px 0;border-top:1px solid ${C.line};font-size:14px;line-height:1.6;color:${C.ink2};">${esc(f.ko)}</td></tr>`,
+          (f, i) => `<tr><td style="padding:10px 10px 10px 0;border-top:1px solid ${C.line};vertical-align:top;width:20px;font-family:${C.mono};font-size:13px;color:${C.accent};font-weight:600;">${i + 1}</td><td style="padding:10px 0;border-top:1px solid ${C.line};font-size:14px;line-height:1.65;color:${C.ink2};"><b style="color:${C.ink};">${esc(f.k.ko)}</b><br>${esc(f.ko)}</td></tr>`,
         )
         .join("")}</table>`
     : "";
