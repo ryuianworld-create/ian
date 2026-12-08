@@ -339,7 +339,7 @@ export function HomeLanding({ feed, stats }: Props) {
       <section className="border-y border-amber-200 bg-white py-10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <p className="m-0 text-center text-xs font-black text-slate-500 tracking-wider uppercase mb-8">
-            {SOURCES.map((s) => s.name).join(" · ")}
+            {SOURCES.filter((s) => s.kind === "paper").slice(0, 6).map((s) => s.name).join(" · ")} 외
           </p>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 sm:gap-6 text-center">
             {[
@@ -453,7 +453,10 @@ export function HomeLanding({ feed, stats }: Props) {
                   ) : null}
                 </div>
                 <div className="pt-5 border-t border-slate-100 mt-5 flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold text-slate-500 truncate">{a.source_name}</span>
+                  <span className="text-[11px] font-bold text-slate-500 truncate">
+                    {a.source_name}
+                    {a.cited_by != null ? ` · 인용 ${a.cited_by.toLocaleString()}` : ""}
+                  </span>
                   <span className="text-xs font-black text-amber-700 group-hover:text-amber-900 flex items-center gap-1 whitespace-nowrap">
                     {a.locked ? "가입 후 열람" : `요약 읽기 · 단어 ${a.vocab_count}`} {Icon.arrow}
                   </span>
@@ -534,7 +537,14 @@ export function HomeLanding({ feed, stats }: Props) {
                   <span className="text-xs font-black text-slate-700">이런 출처를 읽습니다</span>
                   <span className="text-[10px] font-black text-amber-900 bg-amber-100 px-2 py-0.5 rounded">원문 링크 제공</span>
                 </div>
-                <ul className="list-none m-0 p-0 divide-y divide-slate-100">
+                <p className="m-0 pt-3 text-xs leading-relaxed text-slate-600">
+                  논문은 아래 학술지 {SOURCES.filter((s) => s.kind === "paper").length}종의 최근 2년 논문 가운데 <b>인용이 많은 순서</b>로 고릅니다. 논문 목록·초록·인용 수는{" "}
+                  <a href="https://openalex.org" target="_blank" rel="noopener noreferrer">
+                    OpenAlex
+                  </a>
+                  (공개 학술 데이터베이스)에서 가져오며, 초록만 읽고 쓴 글에는 &ldquo;초록 기반 요약&rdquo;이라고 표시합니다.
+                </p>
+                <ul className="list-none m-0 mt-2 p-0 divide-y divide-slate-100 max-h-[26rem] overflow-y-auto pr-1">
                   {SOURCES.map((s) => (
                     <li key={s.name} className="py-3">
                       <a href={s.home} target="_blank" rel="noopener noreferrer" className="no-underline flex items-start gap-3 group">
@@ -641,6 +651,8 @@ export function HomeLanding({ feed, stats }: Props) {
                 매일 05:30 수집 · 06:00 요약 · 07:00 메일 (KST)
                 <br />
                 출처: {SOURCES.map((s) => s.name).join(", ")}
+                <br />
+                논문 선별·초록·인용 수: OpenAlex (openalex.org)
               </p>
             </div>
           </div>

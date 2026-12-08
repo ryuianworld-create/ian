@@ -12,6 +12,7 @@ export type Lang = { ko: string; en: string };
 export type Finding = { k: Lang; ko: string; en: string }; // k: "64%" 같은 수치는 ko=en, 글자 라벨은 번역
 export type DetailSection = { h: Lang; body: Lang };
 export type VocabEntry = { w: string; pos: string; ko: string; en: string; ex: string };
+export type Basis = "abstract" | "fulltext";
 
 export type Article = {
   id: string;
@@ -24,6 +25,10 @@ export type Article = {
   category: string | null;
   area: AreaId | null;
   area2: AreaId | null;
+  /** 요약의 근거: abstract = 초록만 읽고 씀, fulltext = 본문 전체를 읽고 씀 */
+  basis: Basis | null;
+  /** 수집 시점의 인용 수 (OpenAlex). 없으면 null */
+  cited_by: number | null;
   featured_date: string;
   summary: Lang;
   findings: Finding[];
@@ -33,7 +38,7 @@ export type Article = {
 
 export type ArticleCard = Pick<
   Article,
-  "id" | "source_name" | "kind" | "title" | "url" | "published" | "category" | "area" | "area2" | "featured_date"
+  "id" | "source_name" | "kind" | "title" | "url" | "published" | "category" | "area" | "area2" | "basis" | "cited_by" | "featured_date"
 > & { summary?: Lang; findings?: Finding[]; vocab_count: number; locked: boolean };
 
 export type ViewerKind = "anon" | "pending" | "rejected" | "approved" | "admin";
@@ -124,6 +129,9 @@ export type InboxRow = {
   raw_text: string | null;
   chars: number | null;
   score: number | string;
+  cited_by?: number | null;
+  doi?: string | null;
+  basis?: Basis | null;
   status: InboxStatus;
   error: string | null;
   collected_at: string;

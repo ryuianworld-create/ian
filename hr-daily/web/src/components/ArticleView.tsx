@@ -67,6 +67,12 @@ export function ArticleView({ article }: { article: Article }) {
           ) : null}
           {article.category ? <span className="tag">{article.category}</span> : null}
           <span className="src">{article.source_name}</span>
+          {article.cited_by != null ? (
+            <>
+              <span className="dot">·</span>
+              <span className="src" title="OpenAlex 기준, 수집 시점의 인용 수">인용 {article.cited_by.toLocaleString()}회</span>
+            </>
+          ) : null}
         </div>
         <h1 className="jr-title">{article.title}</h1>
         <div className="jr-actions">
@@ -85,6 +91,13 @@ export function ArticleView({ article }: { article: Article }) {
             <span className="eyebrow">{lang === "ko" ? "요약" : "Summary"}</span>
             <LangToggle lang={lang} onChange={setLang} />
           </div>
+          {article.basis === "abstract" ? (
+            <p className="jr-basis" role="note">
+              <b>초록 기반 요약</b>
+              <span className="l-ko"> · 이 글은 논문의 초록만 읽고 작성했습니다. 연구 방법·표본·세부 수치는 원문에서 확인하세요.</span>
+              <span className="l-en"> · Written from the paper&apos;s abstract only. Check the original for methods, sample and detailed figures.</span>
+            </p>
+          ) : null}
           <p className="jr-lead l-ko">{stripTags(article.summary.ko)}</p>
           <p className="jr-lead l-en">{stripTags(article.summary.en)}</p>
 

@@ -21,6 +21,10 @@ export type Article = {
   category: string | null;
   area: Area | null;
   area2: Area | null;
+  /** 요약의 근거: abstract = 초록만 읽고 씀, fulltext = 본문 전체를 읽고 씀 */
+  basis: "abstract" | "fulltext" | null;
+  /** 수집 시점의 인용 수 (OpenAlex) */
+  cited_by: number | null;
   featured_date: string; // YYYY-MM-DD (KST)
   summary: Lang;
   findings: Finding[];
@@ -30,7 +34,7 @@ export type Article = {
 
 export type ArticleCard = Pick<
   Article,
-  "id" | "source_name" | "kind" | "title" | "url" | "published" | "category" | "area" | "area2" | "featured_date"
+  "id" | "source_name" | "kind" | "title" | "url" | "published" | "category" | "area" | "area2" | "basis" | "cited_by" | "featured_date"
 > & {
   summary?: Lang;
   findings?: Finding[];

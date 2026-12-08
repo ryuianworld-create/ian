@@ -1139,3 +1139,7 @@ html:root[data-design="b"] .jr .tag{font-family:var(--font-body);font-weight:700
 
 /* 분야 배지 (아티클 화면) */
 .jr .tag.team{border-width:1px;font-weight:800}
+
+/* 초록 기반 요약 안내 (아티클 화면) */
+.jr .jr-basis{margin:0 0 14px;padding:10px 14px;border:1px solid #FDE68A;border-left:4px solid #F59E0B;border-radius:10px;background:#FFFBEB;font-size:13px;line-height:1.6;color:#78350F}
+.jr .jr-basis b{font-weight:800}

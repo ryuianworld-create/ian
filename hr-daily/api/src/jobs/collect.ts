@@ -1,10 +1,11 @@
 // collect — sources(enabled) 를 순회하며 RSS/Atom 을 읽어 index_items 와 inbox 를 채운다.
 // 한 소스가 실패해도 다른 소스는 계속한다. 요청 사이 2초 대기.
 import {
-  LOGIN_WALL_RE, PAPER_SKIP_TITLE_RE, cleanUrl, extractPageText, get, htmlToText, parseFeed, sleep, slugOf,
+  LOGIN_WALL_RE, PAPER_SKIP_TITLE_RE, PROMO_TITLE_RE, cleanUrl, extractPageText, get, htmlToText, parseFeed, sleep, slugOf,
   type FeedItem,
 } from "../lib/feed.js";
-import { toDate } from "../lib/kst.js";
+import { addDays, kstToday, toDate } from "../lib/kst.js";
+import { citationScore, doiOf, fetchTopCited, isPeopleTopic } from "../lib/openalex.js";
 import { computeScore } from "../lib/score.js";
 import { db, unwrap, unwrapMaybe } from "../lib/supabase.js";
 import type { InboxRow, SourceRow } from "../types.js";
@@ -82,9 +83,84 @@ async function uniqueInboxId(base: string, url: string): Promise<string> {
   return `${id.slice(0, 82)}-${h.toString(36).slice(0, 6)}`;
 }
 
+// ---- OpenAlex: 상위 HR·조직 학술지의 최근 논문을 인용 수 순으로 ----
+const OA_WINDOW_DAYS = 730;      // 최근 2년
+const OA_PENDING_TARGET = 30;    // 대기 중인 논문이 이만큼 쌓여 있으면 더 받지 않는다 (하루 1편 소비)
+const OA_MAX_PAGES = 4;          // 한 번에 최대 400건까지 훑는다
+const OA_MIN_ABSTRACT = 500;
+
+async function collectOpenAlex(src: SourceRow, log: Log): Promise<CollectResult["sources"][number]> {
+  const stat = { id: src.id, feed_items: 0, indexed: 0, added: 0, skipped: 0, error: null as string | null };
+  const pending = await db().from("inbox").select("id", { count: "exact", head: true }).eq("source_id", src.id).eq("status", "pending");
+  const room = OA_PENDING_TARGET - (pending.count ?? 0);
+  if (room <= 0) { log(`  대기 중인 논문이 ${pending.count}편 — 이번에는 받지 않는다`); return stat; }
+  const want = Math.min(MAX_NEW_PER_SOURCE, room);
+
+  // 이미 받았거나 발행한 논문 (DOI 기준. RSS 로 받은 Wiley URL 과 doi.org URL 을 같은 글로 본다)
+  const [inInbox, inArticles] = await Promise.all([
+    db().from("inbox").select("url,doi").eq("kind", "paper").limit(5000),
+    db().from("articles").select("url,doi").eq("kind", "paper").limit(5000),
+  ]);
+  const known = new Set<string>();
+  for (const r of [...((inInbox.data ?? []) as { url: string; doi: string | null }[]), ...((inArticles.data ?? []) as { url: string; doi: string | null }[])]) {
+    const d = (r.doi ?? "").toLowerCase() || doiOf(r.url);
+    if (d) known.add(d);
+  }
+
+  const today = kstToday();
+  const from = addDays(today, -OA_WINDOW_DAYS);
+  for (let page = 1; page <= OA_MAX_PAGES && stat.added < want; page++) {
+    checkBudget();
+    const { works, raw, total } = await fetchTopCited({ from, page, timeoutMs: Math.min(30_000, Math.max(2000, timeLeft() - 5000)) });
+    if (page === 1) log(`  ${from} 이후 논문 ${total.toLocaleString()}편 중 인용 수 순으로 훑는다`);
+    stat.feed_items += raw;
+
+    const usable = works.filter((w) => w.abstract.length >= OA_MIN_ABSTRACT && (w.core || isPeopleTopic(w.title, w.abstract)));
+    if (usable.length) {
+      const { error } = await db().from("index_items").upsert(
+        usable.map((w) => ({ url: w.url, source_id: src.id, source_name: w.journal, kind: "paper", title: w.title.slice(0, 500), published: w.published })),
+        { onConflict: "url" },
+      );
+      if (error) log(`  index_items upsert 실패: ${error.message}`);
+      else stat.indexed += usable.length;
+    }
+
+    for (const w of usable) {
+      if (stat.added >= want) break;
+      if (known.has(w.doi)) continue;
+      const row: Omit<InboxRow, "collected_at" | "processed_at" | "error"> = {
+        id: await uniqueInboxId(`${src.id}-${slugOf(w.url)}`, w.url),
+        source_id: src.id,
+        source_name: w.journal,
+        kind: "paper",
+        title: w.title.slice(0, 500),
+        url: w.url,
+        category: null,
+        published: w.published,
+        raw_text: w.abstract.slice(0, RAW_TEXT_LIMIT),
+        chars: w.abstract.length,
+        score: citationScore(w, today),
+        cited_by: w.cited_by,
+        doi: w.doi,
+        basis: "abstract",
+        status: "pending",
+      };
+      const { error } = await db().from("inbox").insert(row);
+      if (error) { log(`  ✗ inbox insert 실패(${error.code ?? ""}): ${error.message}`); stat.skipped++; continue; }
+      known.add(w.doi);
+      stat.added++;
+      log(`  ✓ 인용 ${w.cited_by}회 · ${w.journal} · ${w.title.slice(0, 60)}  (초록 ${w.abstract.length}자, score ${row.score})`);
+    }
+    if (raw < 100) break; // 마지막 페이지
+    await sleep(1000);
+  }
+  return stat;
+}
+
 async function collectSource(src: SourceRow, log: Log): Promise<CollectResult["sources"][number]> {
   const stat = { id: src.id, feed_items: 0, indexed: 0, added: 0, skipped: 0, error: null as string | null };
   const feeds = Array.isArray(src.feeds) ? src.feeds : [];
+  if (feeds.some((f) => typeof f === "string" && f.startsWith("openalex:"))) return collectOpenAlex(src, log);
   const keywords = Array.isArray(src.keywords) ? src.keywords : [];
 
   // 1) 피드: 첫 번째로 성공한 피드만 쓴다
@@ -106,8 +182,13 @@ async function collectSource(src: SourceRow, log: Log): Promise<CollectResult["s
   const filtered = items
     .map((i) => ({ ...i, url: cleanUrl(i.url) }))
     .filter((i) => /^https?:\/\//i.test(i.url))
-    .filter((i) => titleMatchesKeywords(i.title, keywords));
+    .filter((i) => titleMatchesKeywords(i.title, keywords))
+    .filter((i) => src.kind !== "article" || !PROMO_TITLE_RE.test(i.title));
   if (keywords.length) log(`  키워드 필터 → ${filtered.length}건`);
+  if (src.kind === "article") {
+    const promo = items.filter((i) => PROMO_TITLE_RE.test(i.title)).length;
+    if (promo) log(`  홍보·목록성 제목 ${promo}건 제외`);
+  }
 
   // 3) index_items upsert (url 기준)
   const seenUrl = new Set<string>();
@@ -161,6 +242,7 @@ async function collectSource(src: SourceRow, log: Log): Promise<CollectResult["s
       raw_text: prepared.text.slice(0, RAW_TEXT_LIMIT),
       chars: prepared.chars,
       score: computeScore({ weight: src.weight, published, title: item.title, chars: prepared.chars }),
+      basis: src.kind === "paper" ? "abstract" : "fulltext",
       status: "pending",
     };
     const { error } = await db().from("inbox").insert(row);

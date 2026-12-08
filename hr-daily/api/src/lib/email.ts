@@ -102,9 +102,10 @@ export function digestEmail(article: Article): { subject: string; html: string }
     : "";
 
   const inner = `
-<div style="font-family:${C.mono};font-size:12px;color:${C.muted};">${esc(article.source_name)} · ${kindLabel}${areaLabel ? ` · <span style="color:${C.accent};font-weight:700;">${esc(areaLabel)}</span>` : ""}</div>
+<div style="font-family:${C.mono};font-size:12px;color:${C.muted};">${esc(article.source_name)} · ${kindLabel}${areaLabel ? ` · <span style="color:${C.accent};font-weight:700;">${esc(areaLabel)}</span>` : ""}${article.cited_by != null ? ` · 인용 ${article.cited_by.toLocaleString("en-US")}회` : ""}</div>
 <h1 style="margin:8px 0 4px;font-family:Newsreader,Georgia,serif;font-size:24px;line-height:1.3;font-weight:600;">${esc(article.title)}</h1>
 <div style="font-family:${C.mono};font-size:12px;color:${C.muted};">${esc(formatKoDate(article.featured_date))}</div>
+${article.basis === "abstract" ? `<div style="margin:14px 0 0;padding:8px 12px;border:1px solid ${C.line};border-radius:8px;background:${C.paper};font-size:12px;line-height:1.6;color:${C.ink2};"><b>초록 기반 요약</b> · 논문의 초록만 읽고 작성했습니다. 연구 방법·표본·세부 수치는 원문에서 확인하세요.</div>` : ""}
 <p style="margin:20px 0 0;font-size:15px;line-height:1.8;color:${C.ink};">${esc(article.summary.ko)}</p>
 ${findings}
 ${vocab}

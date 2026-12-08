@@ -1,13 +1,13 @@
 // articles 행 → ArticleCard (SPEC). locked 면 summary/findings 를 뺀다.
 import type { ArticleCard, ArticleRow, Finding, Lang } from "../types.js";
 
-export const CARD_COLUMNS = "id,source_name,kind,title,url,published,category,area,area2,featured_date,summary,findings,vocab";
+export const CARD_COLUMNS = "id,source_name,kind,title,url,published,category,area,area2,basis,cited_by,featured_date,summary,findings,vocab";
 export const ARTICLE_COLUMNS =
-  "id,source_id,source_name,kind,title,url,published,category,area,area2,featured_date,summary,findings,detail,vocab";
+  "id,source_id,source_name,kind,title,url,published,category,area,area2,basis,cited_by,featured_date,summary,findings,detail,vocab";
 
 export type CardRow = Pick<
   ArticleRow,
-  "id" | "source_name" | "kind" | "title" | "url" | "published" | "category" | "area" | "area2" | "featured_date" | "summary" | "findings" | "vocab"
+  "id" | "source_name" | "kind" | "title" | "url" | "published" | "category" | "area" | "area2" | "basis" | "cited_by" | "featured_date" | "summary" | "findings" | "vocab"
 >;
 
 export function toCard(row: CardRow, locked: boolean): ArticleCard {
@@ -21,6 +21,8 @@ export function toCard(row: CardRow, locked: boolean): ArticleCard {
     category: row.category,
     area: row.area ?? null,
     area2: row.area2 ?? null,
+    basis: row.basis ?? null,
+    cited_by: row.cited_by ?? null,
     featured_date: row.featured_date,
     vocab_count: Array.isArray(row.vocab) ? row.vocab.length : 0,
     locked,

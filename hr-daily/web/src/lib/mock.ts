@@ -30,6 +30,8 @@ function toCard(a: Article, locked: boolean): ArticleCard {
     category: a.category,
     area: a.area ?? null,
     area2: a.area2 ?? null,
+    basis: a.basis ?? null,
+    cited_by: a.cited_by ?? null,
     featured_date: a.featured_date,
     vocab_count: a.vocab.length,
     locked,

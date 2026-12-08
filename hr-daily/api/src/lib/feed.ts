@@ -125,5 +125,9 @@ export function slugOf(url: string): string {
   return url.replace(/[?#].*$/, "").replace(/\/+$/, "").split("/").pop() || "article";
 }
 
+/** 홍보·목록성 글(자격증·강좌·템플릿 모음, 제품 소개 등). 아티클 소스에서 이런 제목은 받지 않는다 — 학습 가치가 낮다 */
+export const PROMO_TITLE_RE =
+  /\b(certifications?|certificates?|courses?|templates?|calculator|gift ideas|free downloads?|samples?)\b|\bbest\b.*\b(tools?|programs?|software|books?|podcasts?)\b|\b\d+\+?\s+(?:[\w-]+\s+){0,3}tools\b|^\s*introducing\b|\bour new partnership\b|\bhrci vs\b/i;
+
 /** 이 제목은 요약 대상이 아니다(논문 피드의 잡지 안내문 등) */
 export const PAPER_SKIP_TITLE_RE = /issue information|erratum|correction|editorial board/i;

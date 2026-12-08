@@ -7,7 +7,7 @@ import { TransientSummarizeError, summarizeText } from "../lib/summarizer.js";
 import { AREAS } from "../lib/areas.js";
 import { env } from "../lib/env.js";
 import { db, unwrap, unwrapMaybe } from "../lib/supabase.js";
-import type { InboxRow, Kind } from "../types.js";
+import type { Basis, InboxRow, Kind } from "../types.js";
 import type { Log } from "./run.js";
 
 export type SummarizeParams = { inbox_id?: string; featured_date?: string; budgetMs?: number };
@@ -16,8 +16,16 @@ export type SummarizeResult =
   | { status: "done"; featured_date: string; article_id: string; inbox_id: string; model: string }
   | { status: "failed"; featured_date: string; tried: string[] };
 
-type Candidate = Pick<InboxRow, "id" | "source_id" | "source_name" | "kind" | "title" | "url" | "category" | "published" | "raw_text" | "chars" | "score" | "error">;
-const CANDIDATE_COLUMNS = "id,source_id,source_name,kind,title,url,category,published,raw_text,chars,score,error";
+type Candidate = Pick<InboxRow, "id" | "source_id" | "source_name" | "kind" | "title" | "url" | "category" | "published" | "raw_text" | "chars" | "score" | "error" | "cited_by" | "doi" | "basis">;
+const CANDIDATE_COLUMNS = "id,source_id,source_name,kind,title,url,category,published,raw_text,chars,score,error,cited_by,doi,basis";
+
+/** 요약의 근거. 논문인데 본문이 6,000자 미만이면 초록만 있는 것으로 본다 */
+function basisOf(c: Candidate): Basis {
+  if (c.basis === "abstract" || c.basis === "fulltext") return c.basis;
+  return c.kind === "paper" && (c.chars ?? 0) < 6000 ? "abstract" : "fulltext";
+}
+
+const AI_TITLE_RE = /\b(ai|artificial intelligence|algorithm\w*|generative|chatgpt|gpt|llms?|robots?|automation)\b/i;
 
 /** 후보 선택: (논문 우선 요일이면 논문 중에서) 점수순. 전에 일시 오류를 낸 글(error 있음)은 뒤로 미룬다 */
 async function pickCandidate(opts: { preferPaper: boolean; exclude: string[] }): Promise<Candidate | null> {
@@ -33,9 +41,13 @@ async function pickCandidate(opts: { preferPaper: boolean; exclude: string[] }):
         .limit(opts.exclude.length + 15),
       `inbox.pick(${kind ?? "any"})`,
     ) as Candidate[];
+  // 인용 상위는 AI 주제가 몰려 있다. 직전 호가 AI 제목이었으면 AI 가 아닌 후보를 먼저 고른다(하루씩 번갈아).
+  const last = await db().from("articles").select("title").order("featured_date", { ascending: false }).limit(1).maybeSingle<{ title: string }>();
+  const avoidAi = AI_TITLE_RE.test(last.data?.title ?? "");
   const choose = (rows: Candidate[]): Candidate | null => {
-    const ok = rows.filter((r) => !opts.exclude.includes(r.id));
-    return ok.find((r) => !r.error) ?? ok[0] ?? null;
+    const ok = rows.filter((r) => !opts.exclude.includes(r.id) && !r.error);
+    const all = rows.filter((r) => !opts.exclude.includes(r.id));
+    return (avoidAi ? ok.find((r) => !AI_TITLE_RE.test(r.title)) : undefined) ?? ok[0] ?? all[0] ?? null;
   };
   if (opts.preferPaper) {
     const paper = choose(await top("paper"));
@@ -110,13 +122,14 @@ export async function summarizeJob(log: Log, params: SummarizeParams = {}): Prom
     }
     tried.push(cand.id);
     const timeoutMs = Math.min(MAX_ATTEMPT_MS, remaining - 10_000);
-    log(`[${attempt}/${MAX_ATTEMPTS}] ${cand.kind} · ${cand.source_name} · ${cand.title} (score ${cand.score}, ${cand.chars ?? 0}자, 제한 ${Math.round(timeoutMs / 1000)}초)`);
+    const basis = basisOf(cand);
+    log(`[${attempt}/${MAX_ATTEMPTS}] ${cand.kind} · ${cand.source_name} · ${cand.title} (score ${cand.score}, ${cand.chars ?? 0}자, ${basis === "abstract" ? "초록 기반" : "전문 기반"}${cand.cited_by != null ? `, 인용 ${cand.cited_by}회` : ""}, 제한 ${Math.round(timeoutMs / 1000)}초)`);
 
     try {
       const r = await summarizeText(
         {
           title: cand.title, url: cand.url, source_name: cand.source_name, kind: cand.kind,
-          published: cand.published, category: cand.category, raw_text: cand.raw_text ?? "",
+          published: cand.published, category: cand.category, raw_text: cand.raw_text ?? "", basis,
         },
         log,
         { timeoutMs },
@@ -146,6 +159,9 @@ export async function summarizeJob(log: Log, params: SummarizeParams = {}): Prom
             category: r.output.category || cand.category,
             area: r.output.area,
             area2: r.output.area2,
+            basis,
+            cited_by: cand.cited_by ?? null,
+            doi: cand.doi ?? null,
             summary: r.output.summary,
             findings: r.output.findings,
             detail: r.output.detail,

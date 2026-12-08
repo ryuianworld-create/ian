@@ -7,7 +7,7 @@ import { z } from "zod";
 import { env } from "./env.js";
 import { EXAMPLE_OUTPUT, EXAMPLE_TITLE } from "./example.js";
 import { AREAS, AREA_ORDER, isArea, type Area } from "./areas.js";
-import type { DetailSection, Finding, Kind, Lang, VocabEntry } from "../types.js";
+import type { Basis, DetailSection, Finding, Kind, Lang, VocabEntry } from "../types.js";
 
 export const DEFAULT_MODEL = "gpt-5.4"; // OPENAI_MODEL 로 변경. 비용을 낮추려면 gpt-5.4-mini
 export const DEFAULT_FALLBACK_MODEL = "gpt-5.4-mini"; // 기본 모델이 일시 오류(429·5xx·시간 초과)일 때 한 번 더 시도할 모델. OPENAI_FALLBACK_MODEL=none 이면 같은 모델로 경량 재시도
@@ -72,6 +72,8 @@ export type SummarizeInput = {
   published: string | null;
   category: string | null;
   raw_text: string;
+  /** abstract = 초록만 있다 → 초록에 없는 내용을 쓰지 않도록 규칙·분량이 달라진다. 기본 fulltext */
+  basis?: Basis;
 };
 
 export type SummarizeResult = {
@@ -105,6 +107,22 @@ ${AREA_ORDER.map((id) => `- "${id}" = ${AREAS[id].en} (${AREAS[id].ko}): ${AREAS
 
 Match the tone, depth and length of the example below. The example is trimmed (one section, two vocab entries) — your output must have the full counts above.`;
 
+// 초록만 있을 때의 규칙. 예시 뒤에 붙여 위의 분량·구성 규칙을 덮어쓴다.
+// 초록에 없는 방법·표본·수치를 그럴듯하게 지어내는 것을 막는 것이 목적이다.
+const ABSTRACT_RULES = `ABSTRACT-ONLY MODE — these rules OVERRIDE the counts and structure given above and in the schema descriptions.
+
+The <text> is ONLY the paper's abstract. You have not read the paper. Readers will be told this summary is based on the abstract alone.
+
+A. Every factual statement about the study must be supported by a sentence in the abstract. Do NOT state or imply sample sizes, participants, industries, countries, measures, procedures, statistical methods, effect sizes, percentages, limitations or future research unless the abstract itself states them. If the abstract is silent on something, leave it out — never fill the gap with what such a study typically does. Do not write hedged guesses either ("probably surveyed…", "likely used…").
+B. summary.ko: 300–500 Korean characters. summary.en: 100–180 words. Say what the paper asks and what the abstract reports.
+C. findings: 1–3 items, each a claim or figure that appears in the abstract. Use a number as k only if that exact number is in the abstract; otherwise use a short text label.
+D. detail: EXACTLY 3 sections, in this order:
+   1) "무엇을 묻는가" / "What it asks" — the question or problem, as the abstract frames it.
+   2) "초록이 밝힌 내용" / "What the abstract reports" — the approach and results exactly as far as the abstract states them. If the abstract names the method or data, say so; if not, do not mention method or data at all.
+   3) "HR 시사점" / "Takeaway for HR" — 2–4 points. These are your reading of what the reported findings could mean for practice, so phrase them as considerations or questions to check ("~을 점검해 볼 만하다", "consider whether…"), not as results the paper proved. Do not introduce new facts about the study here.
+E. vocab: 6–10 terms that literally appear in the abstract. The example sentence (ex) is your own sentence, as usual.
+F. Everything else (HTML rules, vocabulary spans, category, area/area2, no verbatim copying) stays as specified above.`;
+
 function exampleBlock(): string {
   return `<example title=${JSON.stringify(EXAMPLE_TITLE)}>\n${JSON.stringify(EXAMPLE_OUTPUT, null, 2)}\n</example>`;
 }
@@ -124,7 +142,8 @@ function userPrompt(input: SummarizeInput): string {
     .filter(Boolean)
     .join("\n");
   const text = input.raw_text.length > RAW_INPUT_LIMIT ? `${input.raw_text.slice(0, RAW_INPUT_LIMIT)}\n\n[text truncated at ${RAW_INPUT_LIMIT} characters]` : input.raw_text;
-  return `Summarize the following ${input.kind === "paper" ? "academic paper (abstract/text)" : "article"} for dailyHR.\n\n<meta>\n${meta}\n</meta>\n\n<text>\n${text}\n</text>`;
+  const what = input.basis === "abstract" ? "academic paper — ABSTRACT ONLY (follow the ABSTRACT-ONLY MODE rules)" : input.kind === "paper" ? "academic paper (full text)" : "article";
+  return `Summarize the following ${what} for dailyHR.\n\n<meta>\n${meta}\n</meta>\n\n<text>\n${text}\n</text>`;
 }
 
 // ---- 후처리 ----
@@ -175,8 +194,12 @@ export function reconcileSpans(html: string, canonical: Map<string, string>, war
   return out.replace(/<span data-strip>([\s\S]*?)<\/span>/g, "$1");
 }
 
-export function postValidate(raw: RawSummary): { output: SummaryOutput; warnings: string[] } {
+export function postValidate(raw: RawSummary, basis: Basis = "fulltext"): { output: SummaryOutput; warnings: string[] } {
   const warnings: string[] = [];
+  const abs = basis === "abstract";
+  // 초록 기반은 분량이 작다: 단어 6~10(최소 5), 섹션 3, 요약 300~500자
+  const MIN_VOCAB = abs ? 5 : 8;
+  const MIN_DETAIL = abs ? 2 : 4;
 
   const summary: Lang = { ko: raw.summary.ko.trim(), en: raw.summary.en.trim() };
   if (!summary.ko || !summary.en) throw new Error("summary 가 비어 있다");
@@ -191,7 +214,7 @@ export function postValidate(raw: RawSummary): { output: SummaryOutput; warnings
     vocab.push({ w, pos: v.pos.trim(), ko: v.ko.trim(), en: v.en.trim(), ex: sanitizeBody(v.ex.trim()) });
   }
   if (vocab.length > 12) { warnings.push(`vocab ${vocab.length}개 → 12개로 자름`); vocab.length = 12; }
-  if (vocab.length < 8) throw new Error(`vocab 이 ${vocab.length}개 — 8개 미만`);
+  if (vocab.length < MIN_VOCAB) throw new Error(`vocab 이 ${vocab.length}개 — ${MIN_VOCAB}개 미만`);
   const canonical = new Map(vocab.map((v) => [norm(v.w), v.w] as const));
 
   const detail: DetailSection[] = raw.detail
@@ -205,7 +228,8 @@ export function postValidate(raw: RawSummary): { output: SummaryOutput; warnings
     .filter((d) => d.body.ko && d.body.en);
   if (detail.length < 1) throw new Error("detail 섹션이 없다");
   if (detail.length > 6) { warnings.push(`detail ${detail.length}개 → 6개로 자름`); detail.length = 6; }
-  if (detail.length < 4) warnings.push(`detail 이 ${detail.length}개 (4개 미만)`);
+  if (abs && detail.length > 3) { warnings.push(`초록 기반인데 detail ${detail.length}개 → 앞 2개 + 마지막(HR 시사점)만 남김`); detail.splice(2, detail.length - 3); }
+  if (detail.length < MIN_DETAIL) warnings.push(`detail 이 ${detail.length}개 (${MIN_DETAIL}개 미만)`);
 
   const findings: Finding[] = raw.findings
     .map((f) => {
@@ -214,12 +238,17 @@ export function postValidate(raw: RawSummary): { output: SummaryOutput; warnings
     })
     .filter((f) => f.k.ko && (f.ko || f.en));
   if (findings.length > 4) { warnings.push(`findings ${findings.length}개 → 4개로 자름`); findings.length = 4; }
-  if (findings.length < 2) warnings.push(`findings 가 ${findings.length}개 (2개 미만)`);
+  if (findings.length < (abs ? 1 : 2)) warnings.push(`findings 가 ${findings.length}개 (${abs ? 1 : 2}개 미만)`);
 
   const koLen = summary.ko.length;
   const enWords = summary.en.split(/\s+/).filter(Boolean).length;
-  if (koLen < 400 || koLen > 1000) warnings.push(`summary.ko ${koLen}자 (권장 500~800)`);
-  if (enWords < 150 || enWords > 320) warnings.push(`summary.en ${enWords}단어 (권장 180~280)`);
+  if (abs) {
+    if (koLen < 220 || koLen > 700) warnings.push(`summary.ko ${koLen}자 (초록 기반 권장 300~500)`);
+    if (enWords < 80 || enWords > 230) warnings.push(`summary.en ${enWords}단어 (초록 기반 권장 100~180)`);
+  } else {
+    if (koLen < 400 || koLen > 1000) warnings.push(`summary.ko ${koLen}자 (권장 500~800)`);
+    if (enWords < 150 || enWords > 320) warnings.push(`summary.en ${enWords}단어 (권장 180~280)`);
+  }
 
   // 사용되지 않은 단어 경고(실패는 아님)
   const allBody = detail.map((d) => d.body.ko + d.body.en).join(" ");
@@ -379,7 +408,7 @@ async function summarizeWith(model: string, input: SummarizeInput, log: ((m: str
     client().responses.create(
       {
         model,
-        instructions: SYSTEM_PROMPT + "\n\n" + exampleBlock(),
+        instructions: SYSTEM_PROMPT + "\n\n" + exampleBlock() + (input.basis === "abstract" ? "\n\n" + ABSTRACT_RULES : ""),
         input: userPrompt(input),
         text: { format: { type: "json_schema", name: "dailyhr_summary", schema: responseJsonSchema(), strict: true } },
         reasoning: { effort: opts.effort ?? reasoningEffort() },
@@ -417,7 +446,7 @@ async function summarizeWith(model: string, input: SummarizeInput, log: ((m: str
   const servedModel = res.model || model;
   log?.(`  모델 ${servedModel} — in ${tokens_in} (cached ${cached}) / out ${tokens_out} 토큰 (reasoning ${reasoningTokens})`);
 
-  const { output, warnings } = postValidate(parsed.data);
+  const { output, warnings } = postValidate(parsed.data, input.basis ?? "fulltext");
   for (const w of warnings) log?.(`  ⚠ ${w}`);
   return { output, model: servedModel, tokens_in, tokens_out, warnings };
 }
