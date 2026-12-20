@@ -43,6 +43,7 @@
     👫 친구 5명이 같이 살아. <b>E</b>로 말 걸면 따라오고, 친구들도 침대·TV·샤워를 써<br>
     🪀 팽이 줄을 타고 TV로 · 🚽 화장실 · 🌞🌙 3분마다 낮/밤이 바뀜<br>
     🚪 현관문 밖으로 나가면 겨울의 스위스 알프스 ❄ — 설산, 전나무, 눈사람 ⛄, 썰매 🛷, 얼어붙은 호수<br>
+    🏡 돌길을 따라가면 거대 원룸만큼 큰 이웃 샬레 — 벽난로 🔥, 치즈 퐁뒤 🫕, 다락 침대, 뻐꾸기시계, 강아지 베른 🐶<br>
     <span class="go">클릭해서 시작</span>
     <div style="margin-top:12px;font-size:12px;color:#9fb0c3;line-height:1.5">※ 글자만 보이고 3D가 안 나오면 미리보기 창에서 연 거예요.<br>파일을 <b>Safari나 Chrome</b>으로 열어 주세요 (파일 우클릭 → 다음으로 열기).</div>
   </div>
@@ -106,7 +107,7 @@ function canvasTex(draw, rep=1){ const c=document.createElement('canvas'); c.wid
 // ===== 조명 / 낮밤 =====
 const hemi = new THREE.HemisphereLight(0xffffff, 0x777766, 1.0); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffffff, 1.0); sun.position.set(60,150,40); sun.castShadow=true;
-sun.shadow.mapSize.set(2048,2048); const sc=sun.shadow.camera; sc.left=-170; sc.right=170; sc.top=170; sc.bottom=-170; sc.far=600; scene.add(sun);
+sun.shadow.mapSize.set(2048,2048); const sc=sun.shadow.camera; sc.left=-170; sc.right=170; sc.top=170; sc.bottom=-170; sc.far=600; scene.add(sun); scene.add(sun.target);
 const lamp = new THREE.PointLight(0xffe0a0, 0, 600); lamp.position.set(0,H-5,0); scene.add(lamp);
 const fill = new THREE.PointLight(0xffffff, .5, 600); fill.position.set(0,H-10,0); scene.add(fill);
 scene.fog = new THREE.Fog(0xcfe8ff, 300, 900);
@@ -148,6 +149,8 @@ function bed(x,y,z, color, name, w=30){
 
 // ===== 바깥: 겨울의 스위스 알프스 ❄ =====
 const OUT = half+1;                                   // 이 z보다 남쪽이면 바깥
+const CX = 420, CZ = half+1+300;                        // 이웃 샬레 중심 (거대 원룸과 같은 크기)
+function zoneOf(x,z){ if(Math.abs(x)<half && z<OUT) return 'house'; if(Math.abs(x-CX)<half && Math.abs(z-CZ)<half) return 'chalet'; return 'out'; }
 const snowTex = canvasTex(g=>{ g.fillStyle='#f4f8fc'; g.fillRect(0,0,256,256); for(let i=0;i<400;i++){ g.fillStyle=Math.random()<.5?'#e3edf7':'#ffffff'; g.fillRect(Math.random()*256, Math.random()*256, 3, 3); } }, 40);
 const snowM = new THREE.MeshStandardMaterial({map:snowTex, roughness:.95});
 box(3000, 2, 3000, 0, -1.6, 300, snowM, {shadow:false});                // 눈 덮인 땅 (집 바닥보다 살짝 낮아서 겹치지 않음)
@@ -172,7 +175,7 @@ function pine(x,z,sc=1){ cyl(2*sc, 10*sc, x, 5*sc, z, 0x5d4037); box(4*sc, 10*sc
     const c=new THREE.Mesh(new THREE.ConeGeometry(r,hh,8), mat(0x2e7d32,{roughness:1})); c.position.set(x,y+hh/2,z); c.castShadow=true; scene.add(c);
     const sn=new THREE.Mesh(new THREE.ConeGeometry(r*.75,hh*.35,8), mat(0xffffff)); sn.position.set(x,y+hh*.8,z); scene.add(sn); } }
 let seed=7; const rnd=()=>{ seed=(seed*16807)%2147483647; return seed/2147483647; };
-for(let i=0;i<34;i++){ let x=(rnd()-.5)*900, z=OUT+30+rnd()*520; if(Math.abs(x)<26 && z<OUT+140) x+= x<0?-40:40; pine(x,z,.8+rnd()*.9); }
+for(let i=0;i<40;i++){ let x=(rnd()-.5)*900, z=OUT+30+rnd()*520; if(Math.abs(x)<26 && z<OUT+140) x+= x<0?-40:40; if(Math.abs(x-CX)<half+40 && Math.abs(z-CZ)<half+40) continue; if(Math.abs(z-CZ)<30 && x>0 && x<CX) continue; pine(x,z,.8+rnd()*.9); }
 for(let i=0;i<10;i++){ pine(-half-60-rnd()*300, (rnd()-.5)*500, 1+rnd()*.6); pine(half+60+rnd()*300, (rnd()-.5)*500, 1+rnd()*.6); }
 // 눈사람 ⛄
 { const sx=34, sz=OUT+62;
@@ -196,11 +199,95 @@ let sledT=0;
 box(2, 26, 2, -22, 13, OUT+16, 0x6d4c41); box(26, 10, 1.5, -22, 24, OUT+16, 0xa1887f, {solid:false});
 label('스위스 알프스 🇨🇭 겨울 ❄', -22, 32, OUT+16, 6);
 // 멀리 보이는 샬레(통나무집)와 얼어붙은 호수
-{ const cx=320, cz=OUT+420; box(120, 50, 90, cx, 25, cz, 0x795548); const r=box(140, 3, 60, cx, 60, cz+25, 0xffffff,{solid:false}); r.rotation.x=.55; const r2=box(140,3,60, cx,60,cz-25, 0xffffff,{solid:false}); r2.rotation.x=-.55;
-  box(14,10,1, cx-30, 20, cz-45.5, 0xffe082, {solid:false, m:{emissive:0xffb300, emissiveIntensity:.8}}); box(14,10,1, cx+30,20,cz-45.5, 0xffe082,{solid:false, m:{emissive:0xffb300, emissiveIntensity:.8}});
-  label('이웃 샬레 🏡', cx, 80, cz, 8);
-  const lake=new THREE.Mesh(new THREE.CylinderGeometry(130,130,1,40), mat(0xbfe3f5,{roughness:.15, metalness:.3})); lake.position.set(-330,-0.3,OUT+380); lake.receiveShadow=true; scene.add(lake);
+{ const lake=new THREE.Mesh(new THREE.CylinderGeometry(130,130,1,40), mat(0xbfe3f5,{roughness:.15, metalness:.3})); lake.position.set(-330,-0.3,OUT+380); lake.receiveShadow=true; scene.add(lake);
   label('얼어붙은 호수 🧊', -330, 20, OUT+380, 8); }
+
+// ===== 이웃 샬레 🏡 : 거대 원룸만큼 커다란 통나무집 (들어갈 수 있음) =====
+const nightShadow = [];   // 밤에만 그림자를 드리우는 벽/천장/지붕 (달빛이 창문으로만 들어오게)
+const logTex = canvasTex(g=>{ for(let y=0;y<256;y+=32){ g.fillStyle = (y/32)%2 ? '#8d6e63' : '#a1887f'; g.fillRect(0,y,256,32); g.fillStyle='#5d4037'; g.fillRect(0,y+29,256,3); g.fillStyle='rgba(255,255,255,.08)'; g.fillRect(0,y+4,256,6); } }, 6);
+const logM = new THREE.MeshStandardMaterial({map:logTex, roughness:.9});
+const plankTex = canvasTex(g=>{ for(let x=0;x<256;x+=32){ g.fillStyle = (x/32)%2 ? '#b07d4f' : '#c08a5a'; g.fillRect(x,0,32,256); g.fillStyle='#7a4f2a'; g.fillRect(x,0,2,256); } }, 10);
+box(ROOM, 2, ROOM, CX, -1, CZ, new THREE.MeshStandardMaterial({map:plankTex, roughness:.9}), {shadow:false});   // 나무 바닥
+nightShadow.push(box(ROOM, H, 2, CX, H/2, CZ-half-1, logM, {shadow:false}));                                       // 북벽
+nightShadow.push(box(2, H, ROOM, CX+half+1, H/2, CZ, logM, {shadow:false}));                                       // 동벽
+nightShadow.push(box(2, H, ROOM/2-15, CX-half-1, H/2, CZ-(half+15)/2, logM, {shadow:false}));                     // 서벽 (현관문 북쪽)
+nightShadow.push(box(2, H, ROOM/2-15, CX-half-1, H/2, CZ+(half+15)/2, logM, {shadow:false}));                     // 서벽 (현관문 남쪽)
+nightShadow.push(box(2, H-72, 30, CX-half-1, 72+(H-72)/2, CZ, logM, {shadow:false}));                             // 문 위
+nightShadow.push(box(ROOM/2-50, H, 2, CX-(half+50)/2, H/2, CZ+half+1, logM, {shadow:false}));                     // 남벽 (창 서쪽)
+nightShadow.push(box(ROOM/2-50, H, 2, CX+(half+50)/2, H/2, CZ+half+1, logM, {shadow:false}));                     // 남벽 (창 동쪽)
+nightShadow.push(box(100, 40, 2, CX, 20, CZ+half+1, logM, {shadow:false}));                                       // 창 아래
+nightShadow.push(box(100, H-100, 2, CX, 100+(H-100)/2, CZ+half+1, logM, {shadow:false}));                         // 창 위
+box(100, 60, .6, CX, 70, CZ+half+1, windowM, {solid:true, shadow:false});                                          // 남쪽 큰 유리창 (알프스가 보임)
+box(3, 62, 2.6, CX, 70, CZ+half+1, 0xffffff, {solid:false}); box(102,3,2.6, CX,70,CZ+half+1, 0xffffff,{solid:false});
+box(102,3,2.6, CX,39.5,CZ+half+1, 0xffffff,{solid:false}); box(102,3,2.6, CX,100.5,CZ+half+1, 0xffffff,{solid:false}); box(3,62,2.6, CX-50,70,CZ+half+1, 0xffffff,{solid:false}); box(3,62,2.6, CX+50,70,CZ+half+1, 0xffffff,{solid:false});
+// 지붕 (눈 쌓임) + 박공 + 굴뚝
+{ const th=Math.PI/6, L=(half+12)/Math.cos(th), cy=H+2+(half+12)*Math.tan(th)/2;
+  const r1=box(ROOM+24, 3, L, CX, cy, CZ+(half+12)/2, 0xf5f8fa, {solid:false, shadow:false}); r1.rotation.x=th; nightShadow.push(r1);
+  const r2=box(ROOM+24, 3, L, CX, cy, CZ-(half+12)/2, 0xf5f8fa, {solid:false, shadow:false}); r2.rotation.x=-th; nightShadow.push(r2);
+  const u1=box(ROOM+24, 1, L, CX, cy-2, CZ+(half+12)/2, 0x6d4c41, {solid:false, shadow:false}); u1.rotation.x=th;
+  const u2=box(ROOM+24, 1, L, CX, cy-2, CZ-(half+12)/2, 0x6d4c41, {solid:false, shadow:false}); u2.rotation.x=-th;
+  box(14, 36, 14, CX+half-40, H+2+(half+12-40)*Math.tan(th)+12, CZ+70, 0x8d6e63, {solid:false}); }
+function gable(x, z, m){ const sh=new THREE.Shape(); const w=half+12, hh=w*Math.tan(Math.PI/6); sh.moveTo(-w,0); sh.lineTo(w,0); sh.lineTo(0,hh); sh.closePath();
+  const g=new THREE.Mesh(new THREE.ExtrudeGeometry(sh,{depth:2, bevelEnabled:false}), m); g.rotation.y=Math.PI/2; g.position.set(x, H+2, z); g.castShadow=false; g.receiveShadow=true; scene.add(g); nightShadow.push(g); return g; }
+gable(CX-half-2, CZ, logM); gable(CX+half, CZ, logM); gable(-half-2, 0, wallM); gable(half, 0, wallM);          // 샬레와 거대 원룸 양쪽 끝 삼각 벽
+// 현관문 (열려 있음) + 돌길 + 안내
+{ const d=box(28, 70, 2, 0,0,0, 0x6d4c41, {solid:false}); d.rotation.y=Math.PI/2-0.9; d.position.set(CX-half-12, 35, CZ-10);
+  box(1, 10, 1, CX-half-13, 36, CZ-3, 0xffd54f, {solid:false});
+  const sx=14, sz=OUT+112, ex=CX-half-10, ez=CZ, n=Math.ceil(Math.hypot(ex-sx,ez-sz)/16);
+  for(let i=0;i<=n;i++){ const t=i/n; box(14, .8, 10, sx+(ex-sx)*t+((i%2)?3:-3), -0.2, sz+(ez-sz)*t, 0x90a4ae, {solid:false, shadow:false}); }
+  label('이웃 샬레 🏡 ➡ (들어갈 수 있어!)', 40, 30, OUT+118, 7);
+  label('이웃 샬레 🏡 (거대 원룸만큼 커!)', CX-half-10, 85, CZ, 9); }
+// 안: 벽난로 🔥 (동벽 남쪽)
+const FPX=CX+half-12, FPZ=CZ+70;
+const stoneM = mat(0x9e9e9e,{roughness:1});
+box(22, 76, 9, FPX, 38, FPZ-17.5, stoneM); box(22, 76, 9, FPX, 38, FPZ+17.5, stoneM);                             // 돌 벽난로 양 기둥 (벽 쪽 x, 너비 z)
+box(22, 46, 26, FPX, 53, FPZ, stoneM);                                                                             // 아궁이 위쪽 돌
+box(8, 30, 26, FPX+7, 15, FPZ, 0x1a1a1a);                                                                          // 아궁이 뒷벽(검게 그을림)
+box(26, 3, 52, FPX, 77, FPZ, 0x5d4037, {solid:false});                                                             // 선반
+box(30, 4, 44, FPX-26, 2, FPZ, 0x37474f);                                                                          // 난로 앞 바닥 돌
+const logA=cyl(1.6, 14, FPX-3, 6, FPZ-3, 0x6d4c41); logA.rotation.x=Math.PI/2; const logB=cyl(1.6, 14, FPX-5, 8.4, FPZ+2, 0x6d4c41); logB.rotation.x=Math.PI/2;  // 장작
+const flames=[]; [[0,0xff6d00,7,12],[-4,0xffab00,5,9],[4,0xffd600,4,7]].forEach(([dz,c,w,h])=>{ const f=box(w,h,w, FPX-5, 8+h/2, FPZ+dz, c, {solid:false, shadow:false, m:{emissive:c, emissiveIntensity:1.2}}); flames.push(f); });
+const fireLight=new THREE.PointLight(0xff8a30, 1.6, 260); fireLight.position.set(FPX-20, 22, FPZ); scene.add(fireLight);
+box(70, .6, 50, FPX-55, .3, FPZ, 0xc62828, {solid:false, shadow:false});                                            // 난로 앞 빨간 러그
+label('벽난로 🔥', FPX-20, 92, FPZ, 6);
+interact.push({pos:new THREE.Vector3(FPX-40,4,FPZ), r:22, label:'E: 벽난로 쬐기 🔥', fn:()=>{ toast('🔥 아~ 따뜻하다. 손이 녹는다~'); fireBoost=3; }});
+let fireBoost=0;
+// 안: 퐁뒤 식탁 🫕 (남쪽 가운데) — 발판(7) → 의자(14.5) → 식탁(22) 점프
+const TBX=CX-10, TBZ=CZ+50;
+box(90, 3, 36, TBX, 20.5, TBZ, 0x8d6e63); [[-40,-14],[40,-14],[-40,14],[40,14]].forEach(([dx,dz])=>cyl(2, 19, TBX+dx, 9.5, TBZ+dz, 0x6d4c41));
+box(90, 2.5, 12, TBX, 13.25, TBZ-26, 0xa1887f); box(90, 2.5, 12, TBX, 13.25, TBZ+26, 0xa1887f);                   // 긴 의자
+[[-40,-26],[40,-26],[-40,26],[40,26]].forEach(([dx,dz])=>cyl(1.5, 12, TBX+dx, 6, TBZ+dz, 0x6d4c41));                 // 의자 다리
+box(10, 5, 12, TBX-60, 2.5, TBZ+26, 0x8d6e63); box(10, 10, 12, TBX-50, 5, TBZ+26, 0x8d6e63);                      // 발판 두 개 (의자에 붙어 있음: 발판 → 의자 → 식탁 순서로 점프)
+label('발판 ⬆ 의자 ⬆ 식탁', TBX-55, 16, TBZ+26, 4.5);
+cyl(8, 8, TBX, 26, TBZ, 0xd84315); cyl(7, 1, TBX, 30.3, TBZ, 0xffe082); cyl(1.2, 10, TBX+10, 27, TBZ-6, 0x263238);   // 퐁뒤 냄비 + 치즈 + 버너
+[[-20,-8],[-26,4],[18,8],[24,-4]].forEach(([dx,dz])=>box(4,4,4, TBX+dx, 24, TBZ+dz, 0xffcc80));                   // 빵 조각
+[[-10,-12],[12,12]].forEach(([dx,dz])=>{ const f=box(1,.8,12, TBX+dx, 22.6, TBZ+dz, 0xbdbdbd, {solid:false}); f.rotation.y=.3; });  // 포크
+label('치즈 퐁뒤 🫕', TBX, 40, TBZ, 6);
+interact.push({pos:new THREE.Vector3(TBX,26,TBZ), r:20, label:'E: 치즈 퐁뒤 먹기 🫕', fn:()=>toast('🫕 쭈욱~ 치즈 퐁뒤 냠냠! 스위스 맛이다!'), cond:()=>player.y>22});
+// 안: 체크무늬 침대 (북서쪽, 다락 아래)
+const checkM = new THREE.MeshStandardMaterial({map:canvasTex(g=>{ for(let y=0;y<256;y+=32) for(let x=0;x<256;x+=32){ g.fillStyle=((x+y)/32)%2?'#c62828':'#fbe9e7'; g.fillRect(x,y,32,32); } }, 4), roughness:1});
+bed(CX-70, 2, CZ-92, checkM, '샬레 침대', 60);
+// 안: 다락 🛏 (북쪽 1/3, 동쪽 계단으로 올라감)
+box(ROOM-4, 3, 80, CX, 56.5, CZ-half+42, new THREE.MeshStandardMaterial({map:plankTex, roughness:.9}));          // 다락 바닥 (윗면 58)
+box(ROOM-4-18, 3, 1.5, CX-9, 59.5, CZ-half+82.5, 0x6d4c41);                                                        // 난간 (계단 쪽은 비움)
+for(let i=0;i<12;i++) box(1.5, 3, 1.5, CX-half+6+i*22, 61.5, CZ-half+82.5, 0x8d6e63, {solid:false});
+stairs(CX+half-10, 0, CZ+40, 0, -4, 24, 2.4, 14, 0x8d6e63);                                                        // 동벽 따라 북쪽으로 올라가는 계단 (윗면 57.6)
+label('다락 가는 계단 ⬆', CX+half-10, 20, CZ+48, 5);
+bed(CX-60, 58, CZ-95, 0x1e88e5, '다락 침대 1', 30); bed(CX+40, 58, CZ-95, 0x43a047, '다락 침대 2', 30);
+label('다락 🛏', CX, 80, CZ-90, 7);
+// 안: 뻐꾸기시계 🕰 (북벽, 다락에서 손이 닿음)
+const CKX=CX-10, CKZ=CZ-half+6;
+box(16, 22, 8, CKX, 84, CKZ, 0x6d4c41, {solid:false}); box(10, 10, .5, CKX, 86, CKZ+4.3, 0xfff8e1, {solid:false}); box(4,4,2, CKX, 92, CKZ+4, 0x3e2723, {solid:false});
+const pend=box(1, 12, 1, CKX, 68, CKZ+3, 0xffc107, {solid:false}); const cuckoo=box(3, 2.5, 3, CKX, 92, CKZ+3, 0xffeb3b, {solid:false}); cuckoo.visible=false;
+label('뻐꾸기시계 🕰', CKX, 100, CKZ+6, 5);
+interact.push({pos:new THREE.Vector3(CKX,62,CKZ+14), r:22, label:'E: 뻐꾸기시계 누르기 🕰', fn:()=>{ toast('🐦 뻐꾹! 뻐꾹! 뻐꾹!'); cuckooT=2.5; }, cond:()=>player.y>50});
+let cuckooT=0;
+// 안: 스키, 램프
+[[-6,0x1e88e5],[-1,0xe53935]].forEach(([dz,c])=>{ const sk=box(2, 70, 5, CX-half+6, 35, CZ+30+dz, c, {solid:false}); sk.rotation.x=.15; });
+label('스키 🎿', CX-half+8, 76, CZ+30, 4.5);
+const lanterns=[new THREE.PointLight(0xffd180, 0, 260), new THREE.PointLight(0xffd180, 0, 260)];
+lanterns[0].position.set(CX-60, 95, CZ+10); lanterns[1].position.set(CX+60, 95, CZ+10); lanterns.forEach(l=>{ scene.add(l); cyl(3, 6, l.position.x, 100, l.position.z, 0x37474f); box(5,6,5, l.position.x, 95, l.position.z, 0xffe082, {solid:false, m:{emissive:0xffb300, emissiveIntensity:.6}}); });
+label('🏡 이웃 샬레 안', CX, 110, CZ, 8);
 // 눈 내리기 (플레이어 주변에서만)
 const SNOW_N=2200, snowPos=new Float32Array(SNOW_N*3), snowSpd=new Float32Array(SNOW_N);
 for(let i=0;i<SNOW_N;i++){ snowPos[i*3]=(Math.random()-.5)*420; snowPos[i*3+1]=Math.random()*160; snowPos[i*3+2]=(Math.random()-.5)*420; snowSpd[i]=14+Math.random()*12; }
@@ -213,12 +300,12 @@ function updateSnow(dt, now){
   for(let i=0;i<SNOW_N;i++){
     let y=snowLogic[i*3+1]-snowSpd[i]*dt; snowLogic[i*3]+=Math.sin(now/700+i)*4*dt; if(y<0) y+=160; snowLogic[i*3+1]=y;
     const wx=player.x+snowLogic[i*3], wz=player.z+snowLogic[i*3+2];
-    const inHouse = Math.abs(wx)<half+14 && wz>-half-14 && wz<OUT+2;   // 지붕 아래
+    const inHouse = (Math.abs(wx)<half+14 && wz>-half-14 && wz<OUT+2) || (Math.abs(wx-CX)<half+14 && Math.abs(wz-CZ)<half+14);   // 지붕 아래 (거대 원룸 / 샬레)
     snowPos[i*3]=snowLogic[i*3]; snowPos[i*3+1]= inHouse ? -500 : y; snowPos[i*3+2]=snowLogic[i*3+2];
   }
   snowGeo.attributes.position.needsUpdate=true;
 }
-let outside=false;
+let outside=false, curZone='house';
 // 달과 별 (밤에만 보임, 안개 영향 없음)
 const MOON_DIR = new THREE.Vector3(1, 0.42, -0.05).normalize();   // 동쪽 하늘, 창문 쪽
 const moon = new THREE.Mesh(new THREE.SphereGeometry(70,24,24), new THREE.MeshBasicMaterial({color:0xfff6d5, fog:false}));
@@ -464,8 +551,12 @@ const spots=[
   {name:'냉장고 1층 침대', way:[[FX-40,4,FZ-11]], pos:[FX+8,4,FZ-11], act:'sleep', say:'냉장고 안은 시원해~ 🧊', dur:8},
   {name:'샤워', way:[[WX,4,WZ+45],[WX,4,WZ+22]], pos:[WX+10,4,WZ+14], act:'shower', say:'촤아아~ 🚿', dur:6},
   {name:'팽이', pos:[PX-14,4,PZ], act:'watch', say:'팽이 빙글빙글 🪀', dur:5},
-  {name:'눈사람', way:[[0,4,half-20],[0,4,OUT+30]], pos:[34,4,OUT+76], act:'look', say:'눈사람 귀엽다 ⛄', dur:6},
-  {name:'눈밭', way:[[0,4,half-20],[0,4,OUT+30]], pos:[-40,4,OUT+100], act:'dance', say:'눈 온다! ❄ 신난다!', dur:7},
+  {name:'눈사람', pos:[34,4,OUT+76], act:'look', say:'눈사람 귀엽다 ⛄', dur:6},
+  {name:'눈밭', pos:[-40,4,OUT+100], act:'dance', say:'눈 온다! ❄ 신난다!', dur:7},
+  {name:'샬레 벽난로', way:[[CX+60,4,CZ-10]], pos:[FPX-42,4,FPZ], act:'watch', say:'불이 따뜻해~ 🔥', dur:8},
+  {name:'퐁뒤 식탁', pos:[TBX-20,4,TBZ+44], act:'watch', say:'퐁뒤 냄새 좋다 🫕', dur:7},
+  {name:'샬레 침대', pos:[CX-70,4,CZ-92], act:'sleep', say:'체크무늬 이불 포근해 😴', dur:9},
+  {name:'다락 침대', way:[[CX+60,4,CZ-10],[CX+half-10,4,CZ+46],[CX+half-10,4,CZ-54],[CX+half-30,4,CZ-95]], pos:[CX+40,4,CZ-95], act:'sleep', say:'다락 꼭대기 침대! 😴', dur:9},
 ];
 const chat=['심심해~ 뭐 하지?','이 집 진짜 크다!','같이 놀자! 😊','배고파… 냉장고 가야지 🧊','TV 보고 싶다 📺','노래방 가고 싶어 🎤','양말 이불 포근하겠다 🧦','낮잠 자고 싶다 😴'];
 function josa(name){ const c=name.charCodeAt(name.length-1); return (c>=0xAC00 && c<=0xD7A3 && (c-0xAC00)%28!==0) ? '이랑' : '랑'; }
@@ -476,15 +567,37 @@ function say(n, text, dur=3){
   g.fillStyle='rgba(255,255,255,.95)'; g.beginPath(); g.moveTo(236,122); g.lineTo(276,122); g.lineTo(256,128); g.fill();
   b.tex.needsUpdate=true; b.sprite.visible=true; b.until=performance.now()+dur*1000;
 }
+function makeDog(){
+  const g=new THREE.Group(); const fur=mat(0xfafafa), brown=mat(0x8d5524);
+  const body=new THREE.Mesh(new THREE.BoxGeometry(1.6,1.6,3.4), fur); body.position.set(0,1.8,0); g.add(body);
+  const patch=new THREE.Mesh(new THREE.BoxGeometry(1.65,1.65,1.4), brown); patch.position.set(0,1.8,-.4); g.add(patch);
+  const head=new THREE.Mesh(new THREE.BoxGeometry(1.3,1.3,1.4), fur); head.position.set(0,2.7,2.1); g.add(head);
+  const mask=new THREE.Mesh(new THREE.BoxGeometry(1.35,.7,1.0), brown); mask.position.set(0,3.0,2.0); g.add(mask);
+  const snout=new THREE.Mesh(new THREE.BoxGeometry(.7,.6,.7), fur); snout.position.set(0,2.4,2.9); g.add(snout);
+  const nose=new THREE.Mesh(new THREE.SphereGeometry(.22,8,8), mat(0x212121)); nose.position.set(0,2.5,3.3); g.add(nose);
+  [-.75,.75].forEach(x=>{ const ear=new THREE.Mesh(new THREE.BoxGeometry(.4,.9,.5), brown); ear.position.set(x,2.6,1.9); g.add(ear); const eye=new THREE.Mesh(new THREE.SphereGeometry(.14,6,6), mat(0x111111)); eye.position.set(x*.45,2.95,2.8); g.add(eye); });
+  const barrel=new THREE.Mesh(new THREE.CylinderGeometry(.35,.35,.7,10), mat(0x795548)); barrel.rotation.z=Math.PI/2; barrel.position.set(0,2.0,2.3); g.add(barrel);
+  const leg=(x,z)=>{ const l=new THREE.Mesh(new THREE.BoxGeometry(.5,1.2,.5), fur); l.position.set(x,.6,z); g.add(l); return l; };
+  const FL=leg(.5,1.2), FR=leg(-.5,1.2), BL=leg(.5,-1.2), BR=leg(-.5,-1.2);
+  const tail=new THREE.Mesh(new THREE.BoxGeometry(.3,.3,1.2), fur); tail.position.set(0,2.4,-2.0); tail.rotation.x=-.7; g.add(tail);
+  g.traverse(o=>{ if(o.isMesh) o.castShadow=true; }); scene.add(g);
+  return {group:g, legL:BL, legR:BR, armL:FL, armR:FR, tail};
+}
+// 구역(거대 원룸 / 바깥 / 샬레) 사이를 오갈 때는 현관문을 거쳐 감
+const ZONE_EXIT ={house:[[0,4,half-20],[0,4,OUT+30]], chalet:[[CX-half+22,4,CZ],[CX-half-30,4,CZ]], out:[]};
+const ZONE_ENTRY={house:[[0,4,OUT+30],[0,4,half-20]], chalet:[[CX-half-30,4,CZ],[CX-half+22,4,CZ]], out:[]};
+function routeTo(x,z,tx,tz){ const a=zoneOf(x,z), b=zoneOf(tx,tz); return a===b ? [] : ZONE_EXIT[a].concat(ZONE_ENTRY[b]); }
 function addNPC(name, shirt, hair, x, z, opts={}){
   const tag=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(textCanvas(name,'bold 56px sans-serif','rgba(0,0,0,.45)','#fff',256,96)), transparent:true, depthTest:false})); tag.scale.set(5,1.9,1); scene.add(tag);
-  const n=Object.assign({name, ent:{x,y:PH+0.1,z,vx:0,vy:0,vz:0,onGround:false,r:1.6,h:4}, yaw:Math.random()*6.28, person:makePerson(shirt,hair), bubble:makeBubble(), tag,
+  const n=Object.assign({name, ent:{x,y:PH+0.1,z,vx:0,vy:0,vz:0,onGround:false,r:1.6,h:4}, yaw:Math.random()*6.28, person:opts.dog?makeDog():makePerson(shirt,hair), bubble:makeBubble(), tag,
     state:'idle', timer:1+Math.random()*3, follow:false, lying:false, phase:Math.random()*10, stuckT:0, lastX:x, lastZ:z, chatT:4+Math.random()*8, spot:null, lines:null}, opts);
   npcs.push(n); return n;
 }
 addNPC('민수', 0xe53935, 0x3e2723, -20, 60);
 addNPC('지우', 0xff80ab, 0x5d4037, 30, 75);
 addNPC('도윤', 0x43a047, 0x212121, -50, 95);
+// 샬레에 사는 세인트버나드 강아지
+addNPC('베른 🐶', 0, 0, CX+40, CZ+70, {dog:true, chat:['멍멍! 🐶','왈왈~ 같이 놀자! 🐾','킁킁… 퐁뒤 냄새! 🫕','헥헥 눈밭 뛰고 싶다 ❄'], followLine:'멍멍! 따라갈게 🐾', waitLine:'왈! 여기서 기다릴게 🐶'});
 // 싱크대 수영장에서 수영하는 친구
 const swimmer = addNPC('하준', 0xffa726, 0x4e342e, KX+6, KZ, {lines:['물이 진짜 시원해! 🏊','수세미 타고 올라와!','첨벙첨벙~ 💦'],
   placed:(n,now)=>{ const e=n.ent; e.x=KX+6+Math.sin(now/1500)*9; e.z=KZ+Math.cos(now/2100)*5; e.y=37+Math.sin(now/400)*.5;
@@ -498,15 +611,15 @@ singer.chatT=0;
 function pickSpot(n){
   const free=spots.filter(s=>!s.busy && s!==n.spot); if(!free.length) return;
   const s=free[Math.floor(Math.random()*free.length)]; s.busy=n; n.spot=s;
-  n.path=(s.way||[]).concat([s.pos]); n.idx=0; n.state='walk'; n.stuckT=0; n.lastX=n.ent.x; n.lastZ=n.ent.z;
+  n.path=routeTo(n.ent.x,n.ent.z,s.pos[0],s.pos[2]).concat(s.way||[], [s.pos]); n.idx=0; n.state='walk'; n.stuckT=0; n.lastX=n.ent.x; n.lastZ=n.ent.z;
   say(n, s.name+' 가야지~', 2);
 }
 function startAct(n){ const s=n.spot; n.state='act'; n.timer=s.dur; n.ent.x=s.pos[0]; n.ent.z=s.pos[2]; say(n, s.say, 4); if(s.act==='sleep') n.lying=true; }
 function endAct(n){ n.lying=false; n.state='idle'; n.timer=2+Math.random()*3; if(n.spot) n.spot.busy=null; }
 function talk(n){
   if(n.placed){ say(n, n.lines[Math.floor(Math.random()*n.lines.length)], 3); if(n===singer) flashKara(); return; }
-  if(!n.follow){ n.follow=true; n.lying=false; n.state='idle'; if(n.spot) n.spot.busy=null; say(n, '따라갈게! 🏃', 3); toast(n.name+'(이)가 따라온다!'); }
-  else { n.follow=false; n.state='idle'; n.timer=1; say(n, '여기서 놀고 있을게~ 👋', 3); }
+  if(!n.follow){ n.follow=true; n.lying=false; n.state='idle'; n.route=null; if(n.spot) n.spot.busy=null; say(n, n.followLine||'따라갈게! 🏃', 3); toast(n.name+'(이)가 따라온다!'); }
+  else { n.follow=false; n.state='idle'; n.timer=1; say(n, n.waitLine||'여기서 놀고 있을게~ 👋', 3); }
 }
 function updateNPC(n, dt, now){
   const e=n.ent, p=n.person;
@@ -514,8 +627,15 @@ function updateNPC(n, dt, now){
   else {
     e.vx=e.vz=0;
     if(n.follow){
-      const dx=player.x-e.x, dz=player.z-e.z, d=Math.hypot(dx,dz);
-      if(Math.abs(player.y-e.y)>100){ /* 서랍 속으로 간 동안엔 기다림 */ }
+      let dx=player.x-e.x, dz=player.z-e.z, d=Math.hypot(dx,dz);
+      const pz=player.y<400?zoneOf(player.x,player.z):null, nz=zoneOf(e.x,e.z);
+      if(pz && pz!==nz){ // 다른 구역에 있으면 문을 거쳐서 감
+        if(!n.route || n.routeKey!==pz+nz){ n.route=routeTo(e.x,e.z,player.x,player.z); n.routeKey=pz+nz; n.routeIdx=0; }
+        const t=n.route[Math.min(n.routeIdx, n.route.length-1)]; if(t){ dx=t[0]-e.x; dz=t[2]-e.z; d=Math.hypot(dx,dz); if(d<4 && n.routeIdx<n.route.length-1) n.routeIdx++; }
+        if(d>2){ e.vx=dx/d*NPC_SPEED*1.4; e.vz=dz/d*NPC_SPEED*1.4; n.yaw=Math.atan2(dx,dz); }
+      } else { n.route=null; }
+      if(pz && pz!==nz){ }
+      else if(Math.abs(player.y-e.y)>100){ /* 서랍 속으로 간 동안엔 기다림 */ }
       else if(d>7){ e.vx=dx/d*NPC_SPEED*1.4; e.vz=dz/d*NPC_SPEED*1.4; n.yaw=Math.atan2(dx,dz); if(e.onGround && player.vy>5 && d<14) e.vy=JUMP; }
       else n.yaw=Math.atan2(dx,dz);
       n.stuckT+=dt; if(n.stuckT>1){ if(d>8 && Math.hypot(e.x-n.lastX,e.z-n.lastZ)<2 && e.onGround) e.vy=JUMP; n.lastX=e.x; n.lastZ=e.z; n.stuckT=0; }
@@ -526,7 +646,7 @@ function updateNPC(n, dt, now){
       else { e.vx=dx/d*NPC_SPEED; e.vz=dz/d*NPC_SPEED; n.yaw=Math.atan2(dx,dz); }
       n.stuckT+=dt; if(n.stuckT>1.5){ if(Math.hypot(e.x-n.lastX,e.z-n.lastZ)<3){ say(n,'어? 막혔네 😅',2); n.state='idle'; n.timer=1; if(n.spot) n.spot.busy=null; n.spot=null; } n.lastX=e.x; n.lastZ=e.z; n.stuckT=0; }
     } else if(n.state==='act'){ n.timer-=dt; if(n.timer<=0) endAct(n); }
-    if(n.state!=='act'){ n.chatT-=dt; if(n.chatT<=0){ say(n, chat[Math.floor(Math.random()*chat.length)], 3); n.chatT=8+Math.random()*10; } }
+    if(n.state!=='act'){ n.chatT-=dt; if(n.chatT<=0){ const pool=n.chat||chat; say(n, pool[Math.floor(Math.random()*pool.length)], 3); n.chatT=8+Math.random()*10; } }
     e.vy+=G*dt; physics(e, dt);
     const dance = n.state==='act' && n.spot && n.spot.act==='dance';
     p.group.position.set(e.x, e.y-e.h + (n.lying?1.2:0) + (dance?Math.abs(Math.sin(now/120))*1.5:0), e.z);
@@ -615,9 +735,12 @@ function updateSky(){
   scene.background = sky; scene.fog.color = sky;
   moon.visible = stars.visible = nightK>.5;
   // 밤에는 벽과 천장이 빛을 막아서, 달빛이 동쪽 창문(과 현관문)으로만 들어옴
-  const block = nightK>.5; [ceilingMesh, wallN, wallW, wallS1, wallS2, wallS3, ...wallParts].forEach(m=>{ m.castShadow=block; });
-  if(block){ sun.position.copy(MOON_DIR).multiplyScalar(260); }                                   // 달 방향에서 비춤
-  else { const ang = (t%1)*Math.PI; sun.position.set(Math.cos(ang)*120, 140+Math.sin(ang)*80, 60); }
+  const block = nightK>.5; [ceilingMesh, wallN, wallW, wallS1, wallS2, wallS3, ...wallParts, ...nightShadow].forEach(m=>{ m.castShadow=block; });
+  // 그림자 카메라는 플레이어를 따라다님 (거대 원룸에 있든 샬레에 있든 그림자가 생김)
+  sun.target.position.set(player.x, 0, player.z);
+  if(block){ sun.position.copy(MOON_DIR).multiplyScalar(260).add(sun.target.position); }                       // 달 방향에서 비춤
+  else { const ang = (t%1)*Math.PI; sun.position.set(Math.cos(ang)*120, 140+Math.sin(ang)*80, 60).add(sun.target.position); }
+  lanterns.forEach(l=>l.intensity = L(0, 1.4));                                                               // 샬레 램프는 밤에 켜짐
   clockEl.textContent = night ? '🌙 밤' : '🌞 낮';
   const left = Math.ceil(DAY_LEN - (dayT%DAY_LEN)); barEl.textContent = '(' + Math.floor(left/60) + ':' + String(left%60).padStart(2,'0') + ' 뒤 ' + (night?'🌞':'🌙') + ')';
 }
@@ -659,10 +782,17 @@ function loop(now){
   if(insideTV!==wasIn){ screenMat.opacity = insideTV ? .06 : 1; karaLight.intensity = insideTV ? 2 : 0; placeEl.textContent = insideTV ? '📺 코인노래방 (TV 안)' : '🏠 거대 원룸'; if(insideTV){ toast('TV 화면이 열렸다! 밖에서 노래방이 보여 📺🎤'); say(singer,'어서 와! 같이 부르자 🎤',3); } }
   disco.rotation.y += dt*2; spinTop.rotation.y += dt*6;
   // 바깥(알프스) 감지
-  const nowOut = player.y<400 && player.z>OUT;
-  if(nowOut!==outside){ outside=nowOut; if(!insideTV) placeEl.textContent = outside ? '🏔 스위스 알프스 · 겨울 ❄' : '🏠 거대 원룸';
-    if(outside){ toast('❄ 와, 눈이다! 스위스 알프스! 춥다~'); npcs.forEach(n=>{ if(Math.hypot(n.ent.x-player.x,n.ent.z-player.z)<40) say(n,'밖은 춥다! ❄',3); }); } }
-  const fogN = outside ? 500 : 300, fogF = outside ? 2800 : 900;
+  const zoneNow = player.y<400 ? zoneOf(player.x,player.z) : 'house';
+  if(zoneNow!==curZone){ curZone=zoneNow; outside = zoneNow!=='house';
+    if(!insideTV) placeEl.textContent = zoneNow==='out' ? '🏔 스위스 알프스 · 겨울 ❄' : zoneNow==='chalet' ? '🏡 이웃 샬레' : '🏠 거대 원룸';
+    if(zoneNow==='out'){ toast('❄ 와, 눈이다! 스위스 알프스! 춥다~'); npcs.forEach(n=>{ if(Math.hypot(n.ent.x-player.x,n.ent.z-player.z)<40) say(n,'밖은 춥다! ❄',3); }); }
+    if(zoneNow==='chalet'){ toast('🏡 이웃 샬레에 왔다! 벽난로가 따뜻해 🔥'); npcs.forEach(n=>{ if(n.dog) say(n,'멍멍! 어서 와! 🐶',3); }); } }
+  const fogN = zoneNow==='house' ? 300 : 500, fogF = zoneNow==='house' ? 1500 : 2800;
+  // 벽난로 불꽃 / 뻐꾸기
+  fireLight.intensity = 1.5 + Math.sin(now/90)*.25 + Math.sin(now/37)*.15 + (fireBoost>0?.8:0); if(fireBoost>0) fireBoost-=dt;
+  flames.forEach((f,i)=>{ f.scale.y = .8 + Math.abs(Math.sin(now/120 + i*1.7))*.6; f.scale.x = f.scale.z = .9 + Math.sin(now/150+i)*.15; });
+  pend.rotation.z = Math.sin(now/600)*.35;
+  if(cuckooT>0){ cuckooT-=dt; cuckoo.visible=true; cuckoo.position.z = CKZ + 4 + Math.abs(Math.sin(now/120))*5; } else cuckoo.visible=false;
   scene.fog.near += (fogN-scene.fog.near)*.05; scene.fog.far += (fogF-scene.fog.far)*.05;
   updateSnow(dt, now);
   if(sledT>0){ sledT-=dt; player.vx*=2; player.vz*=2; }
@@ -682,6 +812,7 @@ function loop(now){
   const camDist = insideTV ? 9 : (heldCloth ? 22 : 16);
   camTarget.set(player.x + Math.sin(yaw)*Math.cos(pitch)*camDist, Math.max(player.y + 2 + Math.sin(pitch)*camDist, 1.5), player.z + Math.cos(yaw)*Math.cos(pitch)*camDist);
   if(player.y<400 && player.z<OUT){ camTarget.x=Math.max(-half+1, Math.min(half-1, camTarget.x)); camTarget.z=Math.max(-half+1, Math.min(half+14, camTarget.z)); camTarget.y=Math.min(camTarget.y, H-1); }
+  else if(player.y<400 && zoneOf(player.x,player.z)==='chalet'){ camTarget.x=Math.max(CX-half+1, Math.min(CX+half-1, camTarget.x)); camTarget.z=Math.max(CZ-half+1, Math.min(CZ+half-1, camTarget.z)); camTarget.y=Math.min(camTarget.y, H-1); }
   else if(player.y<400){ camTarget.x=Math.max(-1450, Math.min(1450, camTarget.x)); camTarget.z=Math.min(1780, camTarget.z); }
   else { // 서랍 속 방: 방 중심 기준 ±38 안에 카메라 유지
     const cx=Math.round(player.x/200)*200, cz=0;
