@@ -40,16 +40,17 @@ export function PaperCard({ card, lang, onLang, detailAction, children }: Props)
             <LangToggle lang={lang} onChange={onLang} />
           </div>
           <div className="summary">
-            <p className="l-ko" dangerouslySetInnerHTML={{ __html: card.summary.ko }} />
-            <p className="l-en" dangerouslySetInnerHTML={{ __html: card.summary.en }} />
+            {/* 요약·핵심 포인트는 평문 — 메일과 같은 모양으로 보이도록 HTML 로 해석하지 않는다 */}
+            <p className="l-ko">{card.summary.ko}</p>
+            <p className="l-en">{card.summary.en}</p>
             {findings.length ? (
               <ul className="findings">
                 {findings.map((f, i) => (
                   <li key={i}>
                     <span className="k l-ko">{f.k.ko}</span>
                     <span className="k l-en">{f.k.en}</span>
-                    <span className="v l-ko" dangerouslySetInnerHTML={{ __html: f.ko }} />
-                    <span className="v l-en" dangerouslySetInnerHTML={{ __html: f.en }} />
+                    <span className="v l-ko">{f.ko}</span>
+                    <span className="v l-en">{f.en}</span>
                   </li>
                 ))}
               </ul>

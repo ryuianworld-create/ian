@@ -90,17 +90,18 @@ const SYSTEM_PROMPT = `You write the daily issue of "dailyHR": a Korean HR profe
 
 Produce a JSON object matching the provided schema. Requirements:
 
-1. summary.ko: 500–800 Korean characters (공백 포함), 자연스러운 한국어 해요체가 아닌 서술체(~다). summary.en: 180–280 words. Both must stand alone: what the piece argues, the key evidence, and what it means for HR.
+1. summary.ko: 500–800 Korean characters (공백 포함), 자연스러운 한국어 해요체가 아닌 서술체(~다). summary.en: 180–280 words. Both must stand alone: what the piece argues, the key evidence, and what it means for HR. Both are PLAIN TEXT: no HTML tags of any kind (no <i>, <b>, <span>), no markdown; write foreign terms and titles as plain words.
 2. findings = the KEY POINTS (핵심 포인트) of the piece: exactly 3 items, most important first. A reader who reads only these three should know what the piece says.
    - k.ko / k.en is the HEADLINE of the point — a short phrase a reader can understand on its own (ko ≤ 18 characters, en ≤ 7 words), e.g. "책임 구분이 흐릿하다" / "Responsibilities are blurred". Never a bare number or a sample size ("64%", "n=199" are NOT headlines). A figure may appear in a headline only with what it measures.
    - ko / en: one or two sentences that explain the point and give the evidence. Put figures here, always with their context (what was measured, among whom).
+   - k, ko and en are PLAIN TEXT — no HTML tags, no markdown.
 3. detail: FIXED sections with FIXED headings, in this order. Use the headings exactly as written.
    - For an article (5 sections): "왜 중요한가" / "Why it matters" → "핵심 내용" / "The core idea" → "실무 적용" / "How to apply it" → "유의할 점" / "What to watch out for" → "HR 시사점" / "Takeaway for HR".
    - For a paper with full text (5 sections): "연구 질문" / "Research question" → "연구 방법" / "Method" → "주요 결과" / "Key results" → "해석과 한계" / "Interpretation and limits" → "HR 시사점" / "Takeaway for HR".
    - EVERY section body has the SAME shape, in both languages: a lead of one or two plain sentences, then ONE <ul> with 2–4 <li>. Each <li> starts with <b>a short label</b> (ko ≤ 12 characters, en ≤ 5 words), then " — ", then one or two sentences. Nothing after the list. No nested lists, no <br>, no <p>, no headings, no links; the only tags are <ul>, <li>, <b>, <i> and the vocabulary span described below.
    - Keep sections even in length: about 250–450 Korean characters each (English comparable). Plain, direct sentences; one idea per bullet.
    - "HR 시사점" / "Takeaway for HR": the lead says in one sentence what this means for HR; the 3–4 bullets are concrete actions an HR practitioner in Korea can take.
-4. vocab: 8–12 HR / management / research terms that actually occur in the text and are worth learning (prefer multi-word HR terms like "operating model", "center of expertise", "psychological safety"; avoid trivial words). w is the canonical form (singular, lowercase unless acronym/proper noun). pos is "n.", "v.", "adj.", "adv." or "phr.". ko = Korean meaning + short gloss. en = one-sentence plain-English definition. ex = one example sentence as HTML with the term in <b>…</b>; write a fresh sentence, do not copy the source.
+4. vocab: 8–12 HR / management / research terms that actually occur in the text and are worth learning (prefer multi-word HR terms like "operating model", "center of expertise", "psychological safety"; avoid trivial words). w is the canonical form (singular, lowercase unless acronym/proper noun). pos is "n.", "v.", "adj.", "adv." or "phr.". ko = Korean meaning + short gloss. en = one-sentence plain-English definition. ex = one example sentence as HTML with the term in <b>…</b>; write a fresh sentence, do not copy the source. w, pos, ko and en are plain text — only ex may contain HTML.
 5. Vocabulary spans: inside detail.body (BOTH ko and en), wrap the place where each vocab term occurs as <span class="vw" data-w="{w}">{text as it appears}</span>, with data-w exactly equal to vocab.w. In the Korean body, use the English term itself at that spot (e.g. 'HR <span class="vw" data-w="operating model">operating model</span>은 …'). Every vocab term should appear in at least one span; do not create spans for words that are not in vocab. Wrap each occurrence at most once per section.
 6. Summarize and restate in your own words. Do not copy sentences from the source verbatim. Do not invent numbers that are not in the text. Keep company and author names as they are.
 7. category: a short English topic label (2–3 words).
@@ -186,6 +187,20 @@ export function sanitizeBody(html: string): string {
 
 const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
 
+/** 요약·핵심 포인트·섹션 제목·단어 뜻처럼 평문이어야 하는 필드. 모델이 섞어 넣은 <i>·<b>·<span> 을 벗기고 기본 엔티티를 풀고 공백을 정리한다 */
+export function plainText(s: string): string {
+  return s
+    .replace(/<[^>]*>/g, "")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&amp;/g, "&")
+    .replace(/[ \t]+/g, " ")
+    .trim();
+}
+
 /** data-w 가 vocab 에 없으면 span 을 벗기고, 있으면 data-w 를 vocab.w 의 표기로 맞춘다 */
 export function reconcileSpans(html: string, canonical: Map<string, string>, warnings: string[]): string {
   const out = html.replace(VW_OPEN_RE, (_m, w: string) => {
@@ -205,17 +220,23 @@ export function postValidate(raw: RawSummary, basis: Basis = "fulltext"): { outp
   const MIN_VOCAB = abs ? 5 : 8;
   const MIN_DETAIL = abs ? 2 : 4;
 
-  const summary: Lang = { ko: raw.summary.ko.trim(), en: raw.summary.en.trim() };
+  // 평문 필드에 태그가 섞여 오면 벗기고 경고로 남긴다 (메일은 텍스트로 보내므로 태그가 그대로 보인다)
+  const stripped = new Set<string>();
+  const pt = (label: string, s: string): string => {
+    if (/<[a-zA-Z/!]/.test(s)) stripped.add(label);
+    return plainText(s);
+  };
+  const summary: Lang = { ko: pt("summary.ko", raw.summary.ko), en: pt("summary.en", raw.summary.en) };
   if (!summary.ko || !summary.en) throw new Error("summary 가 비어 있다");
 
   // vocab: 중복 제거, 12개 초과 시 자름
   const seen = new Set<string>();
   const vocab: VocabEntry[] = [];
   for (const v of raw.vocab) {
-    const w = v.w.trim().replace(/\s+/g, " ");
+    const w = pt("vocab.w", v.w).replace(/\s+/g, " ");
     if (!w || seen.has(norm(w))) continue;
     seen.add(norm(w));
-    vocab.push({ w, pos: v.pos.trim(), ko: v.ko.trim(), en: v.en.trim(), ex: sanitizeBody(v.ex.trim()) });
+    vocab.push({ w, pos: pt("vocab.pos", v.pos), ko: pt("vocab.ko", v.ko), en: pt("vocab.en", v.en), ex: sanitizeBody(v.ex.trim()) });
   }
   if (vocab.length > 12) { warnings.push(`vocab ${vocab.length}개 → 12개로 자름`); vocab.length = 12; }
   if (vocab.length < MIN_VOCAB) throw new Error(`vocab 이 ${vocab.length}개 — ${MIN_VOCAB}개 미만`);
@@ -223,7 +244,7 @@ export function postValidate(raw: RawSummary, basis: Basis = "fulltext"): { outp
 
   const detail: DetailSection[] = raw.detail
     .map((d) => ({
-      h: { ko: d.h.ko.trim(), en: d.h.en.trim() },
+      h: { ko: pt("detail.h", d.h.ko), en: pt("detail.h", d.h.en) },
       body: {
         ko: reconcileSpans(sanitizeBody(d.body.ko.trim()), canonical, warnings),
         en: reconcileSpans(sanitizeBody(d.body.en.trim()), canonical, warnings),
@@ -237,8 +258,8 @@ export function postValidate(raw: RawSummary, basis: Basis = "fulltext"): { outp
 
   const findings: Finding[] = raw.findings
     .map((f) => {
-      const kko = f.k.ko.trim(), ken = f.k.en.trim();
-      return { k: { ko: kko || ken, en: ken || kko }, ko: f.ko.trim(), en: f.en.trim() };
+      const kko = pt("findings.k", f.k.ko), ken = pt("findings.k", f.k.en);
+      return { k: { ko: kko || ken, en: ken || kko }, ko: pt("findings.ko", f.ko), en: pt("findings.en", f.en) };
     })
     .filter((f) => f.k.ko && (f.ko || f.en));
   if (findings.length > 4) { warnings.push(`findings ${findings.length}개 → 4개로 자름`); findings.length = 4; }
@@ -258,10 +279,12 @@ export function postValidate(raw: RawSummary, basis: Basis = "fulltext"): { outp
   const allBody = detail.map((d) => d.body.ko + d.body.en).join(" ");
   for (const v of vocab) if (!allBody.includes(`data-w="${v.w}"`)) warnings.push(`본문에 span 없는 단어: ${v.w}`);
 
+  if (stripped.size) warnings.push(`평문 필드의 HTML 태그 제거: ${[...stripped].join(", ")}`);
+
   const area: Area | null = isArea(raw.area) ? raw.area : null;
   if (!area) warnings.push(`area 값이 올바르지 않음: ${String(raw.area)}`);
   const area2: Area | null = isArea(raw.area2) && raw.area2 !== area ? raw.area2 : null;
-  return { output: { category: raw.category.trim(), area, area2, summary, findings, detail, vocab }, warnings };
+  return { output: { category: pt("category", raw.category), area, area2, summary, findings, detail, vocab }, warnings };
 }
 
 // ---- 호출 ----
