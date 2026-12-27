@@ -2,7 +2,7 @@
 
 이 저장소는 성격이 다른 두 가지가 함께 있는 모노레포다.
 
-- `hr-daily/` — 운영 중인 서비스 DailyHR (https://dailyhr.co.kr). main 에 푸시하면 Vercel 이 `hr-daily/api` 와 `hr-daily/web` 을 자동 배포한다. `hr-daily/` 바깥만 바뀐 커밋은 배포를 건너뛴다. 설계·운영 메모는 `hr-daily/README.md`, `hr-daily/SPEC.md`, `hr-daily/scripts/README.md` 에 있다.
+- `hr-daily/` — 운영 중인 서비스 DailyHR (https://dailyhr.co.kr). main 에 푸시하면 Vercel 이 `hr-daily/api` 와 `hr-daily/web` 을 자동 배포한다. `hr-daily/` 바깥만 바뀐 커밋은 배포를 건너뛴다 (Vercel 프로젝트 설정의 Ignored Build Step 이 `hr-daily/api`, `hr-daily/web` 의 변경 여부를 보고 결정한다). 설계·운영 메모는 `hr-daily/README.md`, `hr-daily/SPEC.md`, `hr-daily/scripts/README.md` 에 있다.
 - 나머지 폴더 — 이안이의 게임 프로젝트(정적 HTML).
 
 ## 규칙
